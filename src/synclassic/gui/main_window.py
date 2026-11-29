@@ -1636,7 +1636,9 @@ class MainWindow(QMainWindow):
             "then. Synclassic can re-encode those songs on the iPod with Apple's own AAC encoder (256 kbps), "
             "which plays clean.\n\nIt checks every song first, then fixes them a few at a time (about 2 seconds "
             "each). Each stays the same song: play counts, ratings, playlists and covers stay, and the iPod is "
-            "backed up first. You can stop any time; songs fixed so far stay fixed.\n\nFix them now?")
+            "backed up first. You can stop any time; songs fixed so far stay fixed.\n\nA song whose file is "
+            "damaged gets a fresh copy from YouTube Music instead (only a confident match), in the same place."
+            "\n\nFix them now?")
         if answer != QMessageBox.StandardButton.Yes:
             return
 
@@ -1647,8 +1649,10 @@ class MainWindow(QMainWindow):
                 return {"summary": "No squeaky songs: every song on the iPod is already fine."}
             task.say(f"{len(songs)} songs to fix.")
             result = reencode.fix(ipod, songs, say=task.say, should_stop=task.should_stop,
-                                  progress=task.progress.emit)
+                                  progress=task.progress.emit, fresh=reencode.download_fresh)
             summary = f"Fixed {len(result.fixed)} songs."
+            if result.replaced:
+                summary += f" Replaced {len(result.replaced)} damaged songs with fresh copies."
             if result.failed:
                 summary += f" {len(result.failed)} couldn't be fixed (see the activity log)."
             return {"summary": summary}

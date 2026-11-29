@@ -99,3 +99,92 @@ def test_fix_squeaky_songs_from_the_ipod_menu(tmp_path, ipod, monkeypatch):
     assert wait_until(app, lambda: window.job is None, seconds=60)
     assert reencode.find(ipod) == [] and "[1/1] Fixed Synclassic Artist - New Song 1" in window.log.toPlainText()
     window.close()
+
+
+def damage(path: pathlib.Path) -> pathlib.Path:
+    """Overwrite part of the audio with junk, like a broken download or copy."""
+    data = bytearray(path.read_bytes())
+    start = data.find(b"mdat") + 400
+    data[start:start + 3000] = bytes((i * 7919) % 256 for i in range(3000))
+    path.write_bytes(bytes(data))
+    return path
+
+
+def test_damaged_songs_get_a_fresh_copy_in_place(tmp_path, ipod):
+    if not convert.apple_encoder():
+        pytest.skip("needs ffmpeg with Apple's AAC encoder (aac_at)")
+    library = library_with(tmp_path, {"Mix": [song(1), song(2)]})
+    first, second = library.playlist_tracks(library.playlist_by_name("Mix"))
+    for item in (first, second):
+        youtube_aac(pathlib.Path(item.file_path))
+        tags = MP4(item.file_path)
+        tags["\xa9nam"] = [item.track.title]
+        tags.save()
+    sync.apply_plan(library, sync.make_plan(library, ipod), lambda s: None)
+    before = {s.title: s for s in itunesdb.songs(read_db(ipod))}
+    for title in ("New Song 1", "New Song 2"):
+        damage(ipod.root / before[title].relative_path)
+    assert not reencode.decodes_cleanly(ipod.root / before["New Song 1"].relative_path)
+    fresh_file = make_audio(tmp_path / "fresh.m4a", seconds=4)  # a fresh download, a little longer
+    asked = []
+
+    def fresh(song, folder):
+        asked.append((song.artist, song.title, song.album))
+        return fresh_file if song.title == "New Song 1" else None  # no confident match for song 2
+
+    result = reencode.fix(ipod, reencode.find(ipod), say=lambda s: None, fresh=fresh)
+    assert result.replaced == ["Synclassic Artist - New Song 1"] and not result.fixed
+    assert len(result.failed) == 1 and "no confident match" in result.failed[0]
+    assert ("Synclassic Artist", "New Song 1", "New Album") in asked
+    after = {s.title: s for s in itunesdb.songs(read_db(ipod))}
+    fixed, old = after["New Song 1"], before["New Song 1"]
+    assert (fixed.id, fixed.dbid, fixed.location) == (old.id, old.dbid, old.location)  # the same song
+    on_ipod = ipod.root / fixed.relative_path
+    assert reencode.decodes_cleanly(on_ipod) and abs(fixed.length_ms - 4000) < 150  # the new length
+    tags = MP4(on_ipod).tags
+    assert tags["\xa9nam"] == ["New Song 1"] and reencode.MARK in tags  # the iPod song's details stay
+    assert after["New Song 2"].size == before["New Song 2"].size  # left as it was
+    assert check(ipod).safe_to_manage
+
+
+def test_damaged_song_without_a_fresh_copy_is_left_alone(tmp_path, ipod):
+    if not convert.apple_encoder():
+        pytest.skip("needs ffmpeg with Apple's AAC encoder (aac_at)")
+    library = library_with(tmp_path, {"Mix": [song(1)]})
+    (first,) = library.playlist_tracks(library.playlist_by_name("Mix"))
+    youtube_aac(pathlib.Path(first.file_path))
+    sync.apply_plan(library, sync.make_plan(library, ipod), lambda s: None)
+    (song_on_ipod,) = [s for s in itunesdb.songs(read_db(ipod)) if s.title == "New Song 1"]
+    path = damage(ipod.root / song_on_ipod.relative_path)
+    damaged = path.read_bytes()
+    result = reencode.fix(ipod, reencode.find(ipod), say=lambda s: None)
+    assert not result.fixed and "damaged" in result.failed[0] and path.read_bytes() == damaged
+
+
+def test_fresh_copy_takes_only_a_confident_match(tmp_path):
+    from types import SimpleNamespace
+
+    from synclassic import update
+    from synclassic.matcher import Candidate, MatchResult
+
+    downloads = []
+
+    def download(video_id, destination, settings):
+        downloads.append((video_id, settings.format))
+        return SimpleNamespace(path=destination.with_suffix(".m4a"))
+
+    class FakeMatcher:
+        def __init__(self, status):
+            self.status, self.seen = status, []
+
+        def match(self, track):
+            self.seen.append(track)
+            return MatchResult(Candidate("abc123", track.title, track.artists, duration_s=200), 0.9, self.status)
+
+    confident = FakeMatcher("matched")
+    path = update.fresh_copy("PinkPantheress, Zara Larsson", "Stateside", "Fancy That", 185_000, tmp_path,
+                             matcher=confident, download=download)
+    assert path == tmp_path / "fresh.m4a" and downloads == [("abc123", "m4a")]
+    assert confident.seen[0].artists == ["PinkPantheress", "Zara Larsson"] and confident.seen[0].duration_ms == 185_000
+    assert update.fresh_copy("X", "Y", "", 1000, tmp_path, matcher=FakeMatcher("review"), download=download) is None
+    assert len(downloads) == 1  # an unsure match is never downloaded

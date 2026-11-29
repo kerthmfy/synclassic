@@ -1222,11 +1222,12 @@ def _fix_squeaks(ipod, args) -> int:
     if not args.yes and ask("Fix them now? [y/N] ").strip().lower() not in ("y", "yes"):
         return 0
     try:
-        result = reencode.fix(ipod, songs, say=say)
+        result = reencode.fix(ipod, songs, say=say, fresh=reencode.download_fresh)
     except ManageError as error:
         say(str(error))
         return 2
-    say(f"Fixed {len(result.fixed)} songs ({result.added_bytes / 1e9:+.2f} GB)."
+    replaced = f" Replaced {len(result.replaced)} damaged songs with fresh copies." if result.replaced else ""
+    say(f"Fixed {len(result.fixed)} songs ({result.added_bytes / 1e9:+.2f} GB).{replaced}"
         + (f" {len(result.failed)} couldn't be fixed:" if result.failed else ""))
     for line in result.failed:
         say(f"  {line}")

@@ -461,6 +461,26 @@ def use_own_file(library: Library, item: LibraryTrack, source: pathlib.Path, set
     return destination
 
 
+def fresh_copy(artist: str, title: str, album: str, length_ms: int, folder: pathlib.Path,
+               settings: Settings | None = None, matcher: Matcher | None = None,
+               download=None) -> pathlib.Path | None:
+    """A fresh download of a song, e.g. to replace a damaged file on the iPod: only a confident
+    YouTube Music match (same title, artist and length), in M4A, into `folder`. Doesn't touch the
+    library. None when there's no confident match."""
+    import dataclasses
+
+    from synclassic.config import load_settings
+    from synclassic.models import Track
+
+    track = Track(title, [a.strip() for a in artist.split(",") if a.strip()] or [artist], album=album,
+                  duration_ms=length_ms or None)
+    result = (matcher or Matcher()).match(track)
+    if result.candidate is None or result.status != "matched":
+        return None
+    settings = dataclasses.replace(settings or load_settings(), format="m4a")
+    return (download or downloader.download)(result.candidate.video_id, folder / "fresh", settings).path
+
+
 def _cover_inside(path: pathlib.Path) -> bytes | None:
     from synclassic.ipod.artwork import embedded_cover
 

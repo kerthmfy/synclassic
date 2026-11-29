@@ -459,8 +459,10 @@ and still go into the iPod's playlists from the iPod's own copy.
   tools') plays on the iPod with loud squeaks now and then. This re-encodes those songs on the iPod
   in place with Apple's encoder at 256 kbps: each stays the same song (play counts, ratings,
   playlists and covers stay), the iPod is backed up first, and you can stop and run it again any
-  time. iTunes' own AAC, Apple Lossless and MP3 are left alone. Terminal: `synclassic ipod
-  fix-squeaks` (`--dry-run` lists them; song titles after it fix only those).
+  time. iTunes' own AAC, Apple Lossless and MP3 are left alone. A song whose file is damaged
+  (its audio doesn't decode cleanly) gets a fresh copy from YouTube Music instead, if there's a
+  confident match, put into the same iPod song so its play counts and playlists stay. Terminal:
+  `synclassic ipod fix-squeaks` (`--dry-run` lists them; song titles after it fix only those).
 - **Technical Details** on the iPod page: serial number, database, artwork, leftovers, missing
   files, plays not yet saved, last sync, backups.
 
