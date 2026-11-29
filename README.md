@@ -19,8 +19,10 @@ you don't need iTunes or Apple Music.
 
 ## What you need
 
-- **A Mac** with [Homebrew](https://brew.sh) (a free tool that installs the other free tools
-  Synclassic uses).
+- **A Mac:**
+  - **The download** needs a Mac with Apple silicon (M1 or later) and macOS 14.4 or later.
+  - **Installing from source** works on any Mac (Intel too), with [Homebrew](https://brew.sh),
+    a free tool that installs the other free tools Synclassic uses.
 - **An iPod** with Apple's firmware:
   - iPod 5th / 5.5th generation (Video)
   - iPod classic (6th, 6.5th and 7th generation)
@@ -39,8 +41,38 @@ you don't need iTunes or Apple Music.
 
 ## Install
 
-There's no ready-made download yet, so Synclassic is installed from this page. It takes a few
-minutes, and once it's done you open it like any other app.
+### Download the app (easiest)
+
+1. Download **Synclassic-….dmg** from the
+   [latest release](https://github.com/kerthmfy/synclassic/releases/latest).
+2. Open it and drag **Synclassic** into **Applications**. (Don't run it from the disk image or
+   Downloads.)
+3. Open Synclassic from Applications. A short setup assistant asks where your music goes and how
+   the app should look.
+
+Everything it needs (ffmpeg and deno) is inside the app, so there's nothing else to install.
+
+> **Advisory: "Synclassic can't be opened" the first time.** Synclassic is free and made by one
+> person, without a paid Apple Developer account, so Apple hasn't checked ("notarized") it and
+> macOS blocks it the first time. To open it anyway:
+>
+> 1. Try to open Synclassic once, and click **Done** (or **OK**) when macOS warns you.
+> 2. Open **System Settings → Privacy & Security**, scroll down to the message about Synclassic,
+>    and click **Open Anyway**. Enter your password if asked.
+> 3. Open Synclassic again and click **Open**.
+>
+> On macOS 14, right-clicking the app → **Open** also works. You only do this once, and it
+> allows Synclassic only: there's no need to turn off Gatekeeper (macOS's app check) for
+> everything. If you'd rather not run an app Apple hasn't checked, install from source instead
+> (below): you can read every line of it first.
+
+New versions: Help → **Check for Updates…** (and once a day by itself) tells you when there's a
+new release; download it and drag it into Applications again to replace the old one.
+
+### Install from source
+
+For Intel Macs, or if you'd like to run the code yourself. It takes a few minutes, and once it's
+done you open it like any other app.
 
 **1. Install the tools it needs.** Open Terminal and run:
 
@@ -87,7 +119,7 @@ you move it or recreate `.venv`, run `synclassic install-app` again. Problems ar
 `source .venv/bin/activate` before running `synclassic …`. (`synclassic-gui` also opens the app
 from there.)
 
-### Updating Synclassic
+### Updating a source install
 
 ```bash
 cd synclassic
@@ -96,8 +128,8 @@ source .venv/bin/activate
 pip install -e .
 ```
 
-(Help → **Check for Updates…** looks for ready-made releases; a copy installed from this page is
-updated with the commands above.)
+(Help → **Check for Updates…** tells you when there's a new version; a source install is updated
+with the commands above.)
 
 ## Your first sync
 
