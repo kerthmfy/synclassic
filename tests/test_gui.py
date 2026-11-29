@@ -896,7 +896,7 @@ def test_sync_preview_window_replace_anyway_and_not_found(app, monkeypatch, tmp_
     window = MainWindow()
     try:
         resyncs = []
-        monkeypatch.setattr(window, "sync_ipod", lambda quick=False: resyncs.append(quick))
+        monkeypatch.setattr(window, "sync_ipod", lambda quick=False, only=None: resyncs.append(quick))
 
         def tick_and_close(self):
             next(iter(self.ticks.values())).setChecked(True)

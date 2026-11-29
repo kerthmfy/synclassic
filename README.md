@@ -318,7 +318,15 @@ ignores the "._" files macOS leaves on them and skips files of 4 GB or more, whi
 ### Check, preview, sync
 
 In the app, the iPod page has **Check iPod**, **Update & Sync** and **Sync Only** (also in the
-iPod menu as **Sync iPod**). In Terminal:
+iPod menu as **Sync iPod**). These sync every playlist chosen for the iPod.
+
+**Just one playlist:** select a playlist and click **Update & Sync** next to Update Playlist (or
+right-click it → **Update & Sync This Playlist**). It updates that playlist, then syncs only it:
+its new songs are copied and its iPod playlist updated, and every other playlist on the iPod stays
+exactly as it is. A song taken out of it leaves the iPod only if Synclassic added it and no other
+playlist has it. Terminal: `synclassic update "Road Trip"`, then `synclassic ipod sync --only "Road Trip"`.
+
+In Terminal:
 
 **1. Check it** (read-only, nothing is changed):
 
@@ -646,6 +654,7 @@ synclassic review                # pick the right version of uncertain songs
 synclassic ipod                  # check the iPod (read-only)
 synclassic ipod sync --dry-run   # preview a sync
 synclassic ipod sync             # sync
+synclassic ipod sync --only NAME # sync just that playlist
 ```
 
 `synclassic update` checks every playlist for added, removed and re-ordered songs, downloads only

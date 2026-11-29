@@ -658,6 +658,9 @@ def cmd_ipod(args) -> int:
     from synclassic.ipod import rockbox
 
     if rockbox.mode(ipod) == rockbox.ROCKBOX:
+        if args.only:
+            say("Syncing one playlist works with Apple's firmware; for Rockbox, sync all of them.")
+            return 1
         library = open_library()
         plan = rockbox.make_plan(library, ipod)
         for line in plan.summary():
@@ -691,7 +694,18 @@ def cmd_ipod(args) -> int:
             current = prefs.load(ipod)
             current.replace = sorted(set(current.replace) | set(keys))
             prefs.save(ipod, current)  # for the preview; taken back below
-    plan = ipod_sync.make_plan(library, ipod)
+    only = None
+    if args.only:
+        found = library.playlist_by_name(args.only)
+        if found is None:
+            say(f"There's no playlist “{args.only}” in Synclassic.")
+            return 1
+        only = ipod_sync.playlist_key(found)
+    try:
+        plan = ipod_sync.make_plan(library, ipod, only=only)
+    except ipod_sync.SyncError as error:
+        say(str(error))
+        return 1
     if args.replace and args.dry_run:
         from synclassic.ipod import prefs
 
@@ -1108,6 +1122,8 @@ def build_parser() -> argparse.ArgumentParser:
                         "waits otherwise (songs taken out of it stay on the iPod); can be given more than once")
     p.add_argument("--yes", action="store_true", help="don't ask for confirmation")
     p.add_argument("--eject", action="store_true", help="sync: eject the iPod afterwards")
+    p.add_argument("--only", metavar="PLAYLIST",
+                   help="sync: just this playlist (every other playlist on the iPod stays as it is)")
     p.add_argument("--all", action="store_true", help="art: also check covers that can't be measured")
     p.add_argument("--apply", action="store_true", help="art: put the sharp covers on (default: just list them)")
     p.add_argument("--force", action="store_true", help="eject: even while macOS's device agent holds the iPod")

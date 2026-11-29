@@ -415,6 +415,12 @@ class MainWindow(QMainWindow):
         self.update_one = QPushButton("Update Playlist")
         self.update_one.clicked.connect(self._update_current)
         strip.addWidget(self.update_one)
+        self.update_sync_one = QPushButton("Update && Sync")
+        self.update_sync_one.setToolTip("Update this playlist, then sync just it to the iPod "
+                                        "(your other playlists on the iPod stay as they are)")
+        self.update_sync_one.clicked.connect(lambda: (p := self._current_playlist()) and self.update_and_sync_playlist(p))
+        self.update_sync_one.hide()
+        strip.addWidget(self.update_sync_one)
         self.subscribe_button = QPushButton("Subscribe…")
         self.subscribe_button.clicked.connect(self.subscribe_action.trigger)
         self.podcasts_button = QPushButton("Update Podcasts")
@@ -893,6 +899,7 @@ class MainWindow(QMainWindow):
         return next((p for p in self.library.playlists() if p.id == self.current_key), None)
 
     def _show_current(self, attention: list[LibraryTrack] | None = None) -> None:
+        self.update_sync_one.hide()  # only for a playlist, with an iPod connected (below)
         if self.current_key is None:
             self.stack.setCurrentIndex(1)
             self.header_strip.hide()
@@ -966,6 +973,8 @@ class MainWindow(QMainWindow):
             self.update_one.setText("Update Playlist")
             self.update_one.show()
             self.update_one.setEnabled(self.job is None)
+            self.update_sync_one.setVisible(self.ipod is not None)
+            self.update_sync_one.setEnabled(self.job is None)
         self._fill_table(items)
 
     def _fill_table(self, items: list[LibraryTrack]) -> None:
@@ -2942,6 +2951,9 @@ class MainWindow(QMainWindow):
         menu = QMenu(self)
         update = menu.addAction("Update")
         update.setEnabled(self.job is None)
+        update_sync = menu.addAction("Update && Sync This Playlist")
+        update_sync.setToolTip("Update it, then sync just this playlist to the iPod (the others stay as they are)")
+        update_sync.setEnabled(self.job is None and self.ipod is not None)
         retry = menu.addAction("Retry songs that failed or weren't found")
         retry.setEnabled(self.job is None)
         menu.addSeparator()
@@ -2982,6 +2994,8 @@ class MainWindow(QMainWindow):
                 self._send_new_songs_to_ipod([playlist.id])
         elif chosen == update:
             self.start_update([playlist.id])
+        elif chosen == update_sync:
+            self.update_and_sync_playlist(playlist)
         elif chosen == retry:
             self.start_update([playlist.id], retry_failed=True, refresh_sources=False)
         elif chosen == rename:
@@ -3066,9 +3080,27 @@ class MainWindow(QMainWindow):
 
         self.start_update(None, after=then)
 
-    def sync_ipod(self, quick: bool = False) -> None:
+    def update_and_sync_playlist(self, playlist: LibraryPlaylist) -> None:
+        """Update one playlist, then sync just it to the iPod (every other playlist stays as it is)."""
+        from synclassic.ipod.sync import playlist_key
+
+        if self.job is not None or self.ipod is None:
+            return
+        key = playlist_key(playlist)
+
+        def then():
+            self._detect_ipod()
+            if self.ipod is None:
+                self.status_label.setText("Updated. Plug in your iPod to sync.")
+                return
+            self.sync_ipod(quick=True, only=key)
+
+        self.start_update([playlist.id], after=then)
+
+    def sync_ipod(self, quick: bool = False, only: str | None = None) -> None:
         """Preview, confirm and sync. quick=True (Update & Sync) skips the confirmation when the
-        sync only adds things; removals and playlist take-overs are always shown first."""
+        sync only adds things; removals and playlist take-overs are always shown first. `only`
+        (a playlist_key): sync just that playlist."""
         from synclassic.ipod import sync as ipod_sync
         from synclassic.ipod.check import check, format_report
         from synclassic.ipod.device import find_ipods
@@ -3088,6 +3120,9 @@ class MainWindow(QMainWindow):
             if ipod is None:
                 return None
             if rockbox.mode(ipod) == rockbox.ROCKBOX:
+                if only is not None:
+                    return ("message", "Syncing one playlist works with Apple's firmware. For Rockbox, use Sync "
+                                       "iPod (all playlists).")
                 library = Library(path)
                 try:
                     return ("plan", rockbox.make_plan(library, ipod))
@@ -3098,7 +3133,9 @@ class MainWindow(QMainWindow):
                 return ("unsafe", format_report(report))
             library = Library(path)
             try:
-                return ("plan", ipod_sync.make_plan(library, ipod))
+                return ("plan", ipod_sync.make_plan(library, ipod, only=only))
+            except ipod_sync.SyncError as error:
+                return ("message", str(error))
             finally:
                 library.close()
 
@@ -3108,6 +3145,9 @@ class MainWindow(QMainWindow):
                 QMessageBox.information(self, "No iPod found", "Plug in your iPod and wait until it appears in Finder, then try again.")
                 return
             kind, value = result
+            if kind == "message":
+                QMessageBox.information(self, "Sync iPod", value)
+                return
             if kind == "unsafe":
                 box = QMessageBox(QMessageBox.Icon.Warning, "Can't sync", "The iPod check found a problem, so nothing was changed.", parent=self)
                 box.setDetailedText("\n".join(value))
@@ -3171,7 +3211,7 @@ class MainWindow(QMainWindow):
         if dialog.replace:
             asked = prefs.load(plan.ipod).replace
             prefs.update(plan.ipod, replace=sorted(set(asked) | set(dialog.replace)))
-            QTimer.singleShot(0, lambda: self.sync_ipod())  # the plan again, with those replaced
+            QTimer.singleShot(0, lambda: self.sync_ipod(only=getattr(plan, "only_key", None)))  # again, replaced
             return
         if accepted:
             self._apply_sync(plan)
@@ -3416,6 +3456,7 @@ class MainWindow(QMainWindow):
                        self.podcasts_update_action):
             action.setEnabled(False)
         self.update_one.setEnabled(False)
+        self.update_sync_one.setEnabled(False)
         self.stop_action.setEnabled(True)
 
     def _set_idle(self, text: str) -> None:
@@ -3426,6 +3467,7 @@ class MainWindow(QMainWindow):
                        self.podcasts_update_action):
             action.setEnabled(True)
         self.update_one.setEnabled(True)
+        self.update_sync_one.setEnabled(True)
         self.stop_action.setEnabled(False)
         self.refresh()
 

@@ -138,6 +138,8 @@ class Plan:
     videos: list[tuple[str, LibraryTrack, pathlib.Path]] = field(default_factory=list)  # music videos to copy
     remove_videos: list[tuple[str, itunesdb.SongView]] = field(default_factory=list)
     details: list = field(default_factory=list)  # (song id, {field: value}): details you changed in Synclassic
+    only: str | None = None  # syncing just this one playlist (its name); every other one is left as it is
+    only_key: str | None = None  # …and its playlist_key, to plan it again
     convert: dict = field(default_factory=dict)  # library key -> convert.Target (converted while copying)
     chosen_only: bool = False  # only the playlists ticked for this iPod
     bitrate: int = 0  # this iPod's chosen size for new songs (0 = as they are)
@@ -176,7 +178,8 @@ class Plan:
 
     def summary(self) -> list[str]:
         gb = 1000**3
-        lines = [f"Sync plan for “{self.ipod.name}”" + (" (the playlists chosen for it)" if self.chosen_only else "") + ":"]
+        scope = f" (only “{self.only}”)" if self.only else (" (the playlists chosen for it)" if self.chosen_only else "")
+        lines = [f"Sync plan for “{self.ipod.name}”{scope}:"]
         lines.append(f"  Copy {len(self.copy)} songs ({self.bytes_to_copy / gb:.2f} GB)")
         if self.convert:
             kinds: dict[str, int] = {}
@@ -335,7 +338,11 @@ def library_keys_on_ipod(library: Library, ipod: IPod) -> set[str]:
     return set(songs_on_ipod(items, db, load_state(ipod)))
 
 
-def make_plan(library: Library, ipod: IPod, db: itunesdb.Chunk | None = None) -> Plan:
+def make_plan(library: Library, ipod: IPod, db: itunesdb.Chunk | None = None, only: str | None = None) -> Plan:
+    """What a sync would do. With `only` (a playlist_key), just that playlist is synced: its songs are
+    copied and its iPod playlist updated, and nothing else on the iPod changes. A song leaves the
+    iPod only if it was in that playlist, Synclassic added it, and no other playlist (on the iPod
+    or in the library) has it."""
     from synclassic import convert
     from synclassic.config import load_settings
     from synclassic.ipod import prefs as ipod_prefs
@@ -346,6 +353,15 @@ def make_plan(library: Library, ipod: IPod, db: itunesdb.Chunk | None = None) ->
     chosen_prefs = ipod_prefs.load(ipod)
     chosen = ipod_prefs.chosen_playlists(library, ipod, chosen_prefs)
     plan.chosen_only, plan.bitrate = not chosen_prefs.all_playlists, chosen_prefs.bitrate
+    others_want: set[str] = set()  # songs the other chosen playlists have (never removed when syncing one)
+    if only is not None:
+        focus = next((p for p in chosen if playlist_key(p) == only), None)
+        if focus is None:
+            raise SyncError("That playlist isn't chosen for this iPod (Choose Playlists…), so it isn't synced to it.")
+        for playlist in chosen:
+            if playlist is not focus:
+                others_want.update(item.key for item in library.playlist_tracks(playlist))
+        chosen, plan.only, plan.only_key = [focus], focus.name, only
     settings = load_settings()
     lossless_to = settings.lossless_to
     plan.free_bytes = ipod.disk_usage()[1]
@@ -443,8 +459,13 @@ def make_plan(library: Library, ipod: IPod, db: itunesdb.Chunk | None = None) ->
     library_keys = {playlist_key(p) for p in chosen if p.spec.kind not in COLLECTION_KINDS}
     for key, value in state["playlists"].items():
         pid = int(value["id"], 16)
-        if key not in library_keys and pid in existing:
+        if key not in library_keys and pid in existing and only is None:
             plan.remove_playlists.append((key, pid, existing[pid].name))
+    # Syncing one playlist: only songs that were in its iPod version may leave the iPod.
+    leaving_ids = None
+    if only is not None:
+        leaving_ids = {song_id for planned in plan.playlists if planned.ipod_id is not None and planned.action != "wait"
+                       for song_id in existing[planned.ipod_id].track_ids}
 
     # Songs Synclassic added and nothing needs any more (and no other iPod playlist uses).
     kept_ids = set()
@@ -457,6 +478,8 @@ def make_plan(library: Library, ipod: IPod, db: itunesdb.Chunk | None = None) ->
         dbid = int(value["dbid"], 16)
         song = by_dbid.get(dbid)
         if song and value.get("added") and key not in on_ipod and song.id not in kept_ids:
+            if leaving_ids is not None and (song.id not in leaving_ids or key in others_want):
+                continue
             if dbid not in plan.reuse.values():
                 plan.remove_songs.append(song)
                 plan.bytes_to_free += song.size
@@ -501,6 +524,8 @@ def make_plan(library: Library, ipod: IPod, db: itunesdb.Chunk | None = None) ->
             path = videos.path_for(item.id)
             if path is not None:
                 plan.videos.append((key, item, path))
+    if only is not None:
+        return plan  # other songs' music videos and the podcasts are left as they are
     for key, entry in known_videos.items():
         song = by_dbid.get(int(entry["dbid"], 16))
         if song is not None and key not in wanted:
