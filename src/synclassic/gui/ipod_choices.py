@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from synclassic import convert
+from synclassic.config import load_settings
 from synclassic.ipod import prefs
 from synclassic.ipod.sync import playlist_key
 
@@ -33,7 +34,8 @@ def song_size(item, bitrate: int) -> int:
     if item.has_file:
         path = pathlib.Path(item.file_path)
         try:
-            target = convert.target_for(path, duration, bitrate)
+            youtube = item.from_youtube and load_settings().apple_aac
+            target = convert.target_for(path, duration, bitrate, youtube=youtube)
             return convert.estimated_size(path, duration, target)
         except OSError:
             pass

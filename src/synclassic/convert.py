@@ -1,11 +1,15 @@
 """Converting songs while they're synced (your files on the Mac are never changed).
 
-Two reasons a song is converted on its way to the iPod:
+Three reasons a song is converted on its way to the iPod:
 - The iPod can't play it: FLAC and other lossless files become Apple Lossless (the same sound;
   setting lossless_to = alac, the default) or 256 kbps AAC (lossless_to = aac). Ogg, Opus and
   other lossy files become 256 kbps AAC.
 - You chose smaller files for that iPod (256, 192 or 128 kbps AAC), so more fits: every song
   bigger than that is converted.
+- It's AAC as YouTube encodes it (Synclassic's downloads in M4A): Apple's iPod firmware plays
+  that with loud squeaks now and then, so it becomes 256 kbps AAC from Apple's own encoder,
+  which plays clean. (Found by ear on a 5.5G: the same song repackaged still squeaked; re-encoded
+  with Apple's encoder it didn't.) Only with Apple's encoder: without it the file is copied as is.
 
 Conversion uses ffmpeg (Apple's own AAC encoder on a Mac when ffmpeg has it). The converted
 copy gets the song's details, cover and lyrics, is copied to the iPod, then deleted.
@@ -55,20 +59,36 @@ def file_kbps(path: pathlib.Path, duration_ms: int | None) -> int:
     return round(path.stat().st_size * 8 / duration_ms)  # bits per millisecond = kbps
 
 
+YOUTUBE_AAC_KBPS = 256  # what played clean on the iPod (iTunes Plus quality; 320 adds nothing here)
+APPLE_AAC_MARK = "----:com.synclassic:reencoded"  # on AAC files Synclassic made with Apple's encoder
+
+
+def mark_apple_aac(path: pathlib.Path) -> None:
+    """Note inside the file that it's Apple-encoded AAC from Synclassic (so it's never redone)."""
+    from mutagen.mp4 import MP4
+
+    tags = MP4(path)
+    if tags.tags is None:
+        tags.add_tags()
+    tags.tags[APPLE_AAC_MARK] = [b"Apple AAC encoder (aac_at), made by Synclassic for the iPod"]
+    tags.save()
+
+
 def target_for(path: pathlib.Path, duration_ms: int | None, bitrate: int = 0, lossless_to: str = "alac",
-               apple: bool = True) -> Target | None:
+               apple: bool = True, youtube: bool = False) -> Target | None:
     """How this song has to be converted for the iPod (None: copied as it is).
 
     `bitrate`: the iPod's chosen size (0 = as they are). `apple`: Apple's firmware (False for
-    Rockbox, which plays nearly everything)."""
+    Rockbox, which plays nearly everything). `youtube`: the file is AAC straight from YouTube
+    (a Synclassic download), which Apple's firmware squeaks on."""
     extension = path.suffix.lower()
     playable = extension in APPLE_PLAYABLE or not apple
     if bitrate:
         kbps = file_kbps(path, duration_ms)
         if kbps == 0 or kbps > bitrate * 1.15:  # bigger than the chosen size (allowing for the cover)
             return Target("aac", bitrate)
-        if playable:
-            return None
+    if youtube and apple and extension == ".m4a" and apple_encoder():
+        return Target("aac", min(YOUTUBE_AAC_KBPS, bitrate or YOUTUBE_AAC_KBPS))  # never above the chosen size
     if playable:
         return None
     if extension in LOSSLESS or file_kbps(path, duration_ms) >= LOSSLESS_KBPS:
@@ -92,7 +112,7 @@ def estimated_size(path: pathlib.Path, duration_ms: int | None, target: Target |
             duration_ms = 0
     if not duration_ms:
         return size
-    return min(size, round(duration_ms * target.kbps / 8 * 1.03) + 150_000)  # audio + room for the cover
+    return round(duration_ms * target.kbps / 8 * 1.03) + 150_000  # audio + room for the cover
 
 
 def available() -> bool:
@@ -111,6 +131,11 @@ def _encoders(run=subprocess.run) -> set[str]:
         except (OSError, subprocess.SubprocessError):
             _ENCODERS = set()
     return _ENCODERS
+
+
+def apple_encoder() -> bool:
+    """Is Apple's own AAC encoder (AudioToolbox, what iTunes used) in this ffmpeg?"""
+    return available() and "aac_at" in _encoders()
 
 
 def command(source: pathlib.Path, out: pathlib.Path, target: Target, sample_rate: int = 44100,
@@ -157,6 +182,8 @@ def convert(source: pathlib.Path, target: Target, track, out_dir: pathlib.Path, 
         text = lyrics.read(source)
         if text:
             lyrics.write(out, text)
+        if target.codec == "aac" and "aac_at" in _encoders():
+            mark_apple_aac(out)
     except Exception:
         pass  # the song still plays; the iPod gets its details from the database anyway
     return out

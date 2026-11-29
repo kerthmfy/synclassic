@@ -92,6 +92,9 @@ class Settings:
     # Lossless songs the iPod can't play (FLAC and others) are converted while syncing, to
     # "alac" (Apple Lossless: same sound, bigger) or "aac" (256 kbps: about a fifth of the size).
     lossless_to: str = "alac"
+    # AAC that wasn't made by Apple's encoder (YouTube's, Synclassic's downloads in M4A) squeaks on
+    # Apple's iPod firmware, so it's re-encoded with Apple's encoder at 256 kbps on its way there.
+    apple_aac: bool = True
 
     @property
     def music_path(self) -> pathlib.Path:
@@ -122,6 +125,8 @@ SETTING_HELP = {
     "otg_to_spotify": "on/off: make the iPod's On-The-Go playlists in your Spotify account too (needs Spotify login)",
     "store_country": "country of Apple's catalogue in Find Music (e.g. PH, GB, JP); empty = this Mac's region",
     "lossless_to": "alac or aac: what FLAC (and other lossless files the iPod can't play) become when synced",
+    "apple_aac": "on/off: re-encode downloaded AAC with Apple's encoder on its way to the iPod "
+                 "(YouTube's AAC squeaks on Apple's iPod firmware)",
 }
 
 
@@ -192,7 +197,7 @@ def set_setting(settings: Settings, key: str, value: str) -> None:
         if value not in ("artist", "playlist"):
             raise ValueError("folder_layout must be artist or playlist")
     elif key in ("full_playlist_reader", "sound_check", "lyrics", "song_info", "skip_on_ipod", "sync_on_connect", "music_videos", "sync_sound",
-                 "lastfm_love", "otg_to_spotify", "check_updates"):
+                 "lastfm_love", "otg_to_spotify", "check_updates", "apple_aac"):
         lowered = value.lower()
         if lowered not in ("on", "off", "true", "false", "yes", "no", "1", "0"):
             raise ValueError(f"{key} must be on or off")

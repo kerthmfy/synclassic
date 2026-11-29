@@ -305,6 +305,14 @@ class Editor:
             else:
                 raise ValueError(f"Unknown song field: {name}")
 
+    def set_file_info(self, song_id: int, size: int, kbps: int) -> None:
+        """A song's file was replaced in place (same name, same song): record its new size and bitrate."""
+        mhit = next((c for c in self.songs_list.children if c.tag == b"mhit" and c.u32(0x10) == song_id), None)
+        if mhit is None:
+            raise itunesdb.DatabaseError("That song is no longer on the iPod.")
+        mhit.set_u32(itunesdb.MHIT_SIZE, size)
+        mhit.set_u32(itunesdb.MHIT_BITRATE, kbps)
+
     # --- playlists ----------------------------------------------------------------------------
 
     def _make_mhip(self, song_id: int, dbid: int, position: int) -> Chunk:

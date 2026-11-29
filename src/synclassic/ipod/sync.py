@@ -346,7 +346,8 @@ def make_plan(library: Library, ipod: IPod, db: itunesdb.Chunk | None = None) ->
     chosen_prefs = ipod_prefs.load(ipod)
     chosen = ipod_prefs.chosen_playlists(library, ipod, chosen_prefs)
     plan.chosen_only, plan.bitrate = not chosen_prefs.all_playlists, chosen_prefs.bitrate
-    lossless_to = load_settings().lossless_to
+    settings = load_settings()
+    lossless_to = settings.lossless_to
     plan.free_bytes = ipod.disk_usage()[1]
     plan.play_counts_pending = (ipod.control / "iTunes" / "Play Counts").is_file() or bool(
         playcounts.otg_files(ipod.control / "iTunes")
@@ -370,7 +371,8 @@ def make_plan(library: Library, ipod: IPod, db: itunesdb.Chunk | None = None) ->
             plan.not_ready.add(key)  # not downloaded yet (or not found on YouTube)
             continue
         path = pathlib.Path(item.file_path)  # type: ignore[arg-type]
-        target = convert.target_for(path, item.track.duration_ms, chosen_prefs.bitrate, lossless_to)
+        target = convert.target_for(path, item.track.duration_ms, chosen_prefs.bitrate, lossless_to,
+                                    youtube=item.from_youtube and settings.apple_aac)
         if target is not None and not convert.available():
             if path.suffix.lower() not in SUPPORTED:
                 plan.skipped.append((item, f"the iPod can't play {path.suffix} files, and converting needs ffmpeg"))

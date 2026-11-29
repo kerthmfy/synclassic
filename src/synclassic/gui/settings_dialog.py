@@ -125,6 +125,13 @@ class SettingsDialog(QDialog):
                                       "Leave empty to use your Mac's region.")
         form.addRow("Find Music: Apple catalogue country", self.store_country)
 
+        self.apple_aac = QCheckBox("No squeaks: re-encode downloaded songs with Apple's AAC encoder for the iPod")
+        self.apple_aac.setChecked(self.settings.apple_aac)
+        self.apple_aac.setToolTip("Apple's iPod firmware plays YouTube's AAC with loud squeaks now and then. With "
+                                  "this on, each such song is re-encoded once (256 kbps, Apple's encoder) on its way "
+                                  "to the iPod; your Mac's copy isn't changed. Songs already on the iPod: "
+                                  "iPod → Fix Squeaky Songs….")
+        form.addRow("", self.apple_aac)
         self.sound_check = QCheckBox("Sound Check: measure each song's loudness so the iPod plays them evenly")
         self.sound_check.setChecked(self.settings.sound_check)
         self.sound_check.setToolTip("Turn Sound Check on on the iPod too: Settings → Sound Check.")
@@ -416,6 +423,7 @@ class SettingsDialog(QDialog):
         self.settings.parallel_downloads = self.parallel.value()
         self.settings.full_playlist_reader = self.full_reader.isChecked()
         self.settings.sound_check = self.sound_check.isChecked()
+        self.settings.apple_aac = self.apple_aac.isChecked()
         country = self.store_country.text().strip().upper()
         self.settings.store_country = country if len(country) == 2 and country.isalpha() else ""
         self.settings.lyrics = self.lyrics.isChecked()

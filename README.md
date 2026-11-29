@@ -423,7 +423,7 @@ download songs that are already on my iPod", they aren't downloaded at all (they
 and still go into the iPod's playlists from the iPod's own copy.
 
 <details>
-<summary><b>Maintenance</b>: Get Info, Backups, Clean Up, Last.fm, On-The-Go → Spotify (iPod menu, or the buttons on the iPod page)</summary>
+<summary><b>Maintenance</b>: Get Info, Backups, Clean Up, Last.fm, On-The-Go → Spotify, Fix Squeaky Songs (iPod menu, or the buttons on the iPod page)</summary>
 
 - **Get Info** (⌘I, or right-click a song): edit name, artist, album artist, album, genre, year,
   track and disc number, for one song or many at once (only fields you change are applied).
@@ -447,6 +447,12 @@ and still go into the iPod's playlists from the iPod's own copy.
   the same songs. Songs Synclassic got from Spotify are added exactly; others are looked up by
   artist, title and length. If you logged in to Spotify before this existed, log in once more so
   Synclassic may make playlists. Turn off in Settings → Spotify.
+- **Fix Squeaky Songs…**: AAC that wasn't made by Apple's encoder (YouTube's, and most download
+  tools') plays on the iPod with loud squeaks now and then. This re-encodes those songs on the iPod
+  in place with Apple's encoder at 256 kbps: each stays the same song (play counts, ratings,
+  playlists and covers stay), the iPod is backed up first, and you can stop and run it again any
+  time. iTunes' own AAC, Apple Lossless and MP3 are left alone. Terminal: `synclassic ipod
+  fix-squeaks` (`--dry-run` lists them; song titles after it fix only those).
 - **Technical Details** on the iPod page: serial number, database, artwork, leftovers, missing
   files, plays not yet saved, last sync, backups.
 
@@ -612,14 +618,21 @@ synclassic config
 | `otg_to_spotify` | `on` | make the iPod's On-The-Go playlists in your Spotify account too |
 | `full_playlist_reader` | `on` | read public playlists over 100 songs from Spotify's web page |
 | `folder_layout` | `artist` | `artist` (Artist/Album/Song) or `playlist` (one folder per playlist) |
+| `apple_aac` | `on` | re-encode downloaded AAC with Apple's encoder on its way to the iPod (YouTube's AAC squeaks on Apple's iPod firmware) |
 
 **Album art:** Spotify's 640 × 640 cover is used whenever the song came from Spotify (Spotify
 pages often show a 64 px thumbnail; Synclassic always asks for the full-size one), otherwise
 YouTube Music's album art at up to 1000 px. Covers under 300 px are only used when nothing
 sharper exists.
 
-**Audio quality:** YouTube Music serves AAC in M4A, which is what the iPod plays, so in `m4a`
-mode the audio is copied without re-encoding whenever possible.
+**Audio quality:** YouTube Music serves AAC in M4A, and in `m4a` mode the files on your Mac keep
+that audio exactly as downloaded. On its way to an iPod with Apple's firmware, each of these
+songs is re-encoded once to 256 kbps AAC with Apple's own encoder (the one iTunes used): Apple's
+iPod firmware plays YouTube's AAC with loud squeaks now and then, and the re-encoded copy plays
+clean. Your own music and iTunes files go to the iPod as they are, and Rockbox plays YouTube's
+AAC fine, so it gets the files unchanged. It's on by default; turn it off in Settings ("No
+squeaks") or with `synclassic config apple_aac off`. For songs already on the iPod (from
+Synclassic or any other tool), see **Fix Squeaky Songs…** below.
 
 ## Terminal commands
 

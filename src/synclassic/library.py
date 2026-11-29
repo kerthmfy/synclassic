@@ -120,6 +120,11 @@ class LibraryTrack:
         own files (from a music folder or a playlist file) are never changed."""
         return self.has_file and self.status != "local"
 
+    @property
+    def from_youtube(self) -> bool:
+        """Downloaded from YouTube by Synclassic (not your own file, nor one you picked instead)."""
+        return bool(self.video_id) and self.status in ("downloaded", "review")
+
 
 @dataclass
 class LibraryPlaylist:

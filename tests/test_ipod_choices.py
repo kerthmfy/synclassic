@@ -77,6 +77,56 @@ def test_flac_becomes_apple_lossless_or_smaller_aac(tmp_path, ipod):
     assert not list(pathlib.Path("/tmp").glob("synclassic-convert-*/*.m4a"))  # converted copies are deleted
 
 
+def test_youtube_aac_rule(tmp_path, monkeypatch):
+    """AAC straight from YouTube squeaks on Apple's iPod firmware: it's re-encoded with Apple's encoder."""
+    path = tmp_path / "song.m4a"
+    path.write_bytes(b"x" * 32_000)  # 128 kbps over 2 s, like YouTube's
+    monkeypatch.setattr(convert, "apple_encoder", lambda: True)
+    assert convert.target_for(path, 2000, youtube=True) == convert.Target("aac", 256)
+    assert convert.target_for(path, 2000, bitrate=128, youtube=True) == convert.Target("aac", 128)  # never bigger
+    assert convert.target_for(path, 2000, youtube=False) is None  # your own files go as they are
+    assert convert.target_for(path, 2000, apple=False, youtube=True) is None  # Rockbox has its own decoder
+    assert convert.target_for(path.with_suffix(".mp3"), 2000, youtube=True) is None  # MP3s are re-encoded already
+    monkeypatch.setattr(convert, "apple_encoder", lambda: False)
+    assert convert.target_for(path, 2000, youtube=True) is None  # never ffmpeg's own encoder (untested on the iPod)
+    assert convert.estimated_size(path, 200_000, convert.Target("aac", 256)) > path.stat().st_size  # it gets bigger
+
+
+def test_youtube_downloads_go_on_reencoded_and_own_files_as_they_are(tmp_path, ipod):
+    if not convert.apple_encoder():
+        pytest.skip("needs ffmpeg with Apple's AAC encoder (aac_at)")
+    library = library_with(tmp_path, {"Mix": [song(1), song(2)]})
+    downloaded, own = library.playlist_tracks(library.playlist_by_name("Mix"))
+    library.update_track(downloaded.id, video_id="dQw4w9WgXcQ")
+    library.update_track(own.id, status="local")
+    mac_copy = pathlib.Path(downloaded.file_path).read_bytes()
+    plan = sync.make_plan(library, ipod)
+    assert plan.convert == {downloaded.key: convert.Target("aac", 256)}
+    sync.apply_plan(library, plan, lambda s: None)
+    songs = {s.title: s for s in itunesdb.songs(read_db(ipod))}
+    converted = ipod.root / songs["New Song 1"].relative_path
+    copied = ipod.root / songs["New Song 2"].relative_path
+    assert MP4(converted).tags["\xa9nam"] == ["New Song 1"] and MP4(converted).info.codec.startswith("mp4a")
+    assert converted.read_bytes() != mac_copy  # a new encode, not YouTube's
+    assert convert.APPLE_AAC_MARK in MP4(converted).tags  # so fixing squeaky songs never redoes it
+    assert pathlib.Path(downloaded.file_path).read_bytes() == mac_copy  # the Mac's copy isn't changed
+    assert copied.read_bytes() == pathlib.Path(own.file_path).read_bytes()  # your own file goes over as it is
+
+
+def test_apple_aac_setting_off_copies_youtube_songs_as_they_are(tmp_path, ipod, monkeypatch):
+    monkeypatch.setattr(convert, "apple_encoder", lambda: True)
+    settings = config.load_settings()
+    config.set_setting(settings, "apple_aac", "off")
+    config.save_settings(settings)
+    library = library_with(tmp_path, {"Mix": [song(1)]})
+    (downloaded,) = library.playlist_tracks(library.playlist_by_name("Mix"))
+    library.update_track(downloaded.id, video_id="dQw4w9WgXcQ")
+    assert sync.make_plan(library, ipod).convert == {}
+    config.set_setting(settings, "apple_aac", "on")  # the default
+    config.save_settings(settings)
+    assert sync.make_plan(library, ipod).convert == {downloaded.key: convert.Target("aac", 256)}
+
+
 def test_lossless_to_aac_setting(tmp_path):
     config.save_settings(config.Settings(lossless_to="aac"))
     path = flac(tmp_path / "x.flac")

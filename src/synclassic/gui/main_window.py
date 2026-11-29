@@ -203,6 +203,8 @@ class MainWindow(QMainWindow):
         self.info_action = action("Get Info", self.get_info, QKeySequence("Ctrl+I"))
         self.backups_action = action("Backups…", self.show_backups)
         self.cleanup_action = action("Clean Up…", self.show_cleanup)
+        self.fix_squeaks_action = action("Fix Squeaky Songs…", self.fix_squeaky_songs, None,
+                                         "Re-encode songs on the iPod that squeak (AAC not made by Apple's encoder)")
         self.soundcheck_action = action("Sound Check for Other Songs…", self.soundcheck_other_songs, None,
                                         "Measure songs Synclassic didn't add so Sound Check evens them out too")
         self.lyrics_action = action("Get Lyrics…", self.get_lyrics, None,
@@ -249,7 +251,8 @@ class MainWindow(QMainWindow):
                     self.audiobooks_action, self.extras_action,
                     self.import_ipod_playlist_action, self.info_action, None, self.scrobble_action, None,
                     self.backups_action, self.cleanup_action, self.fix_art_action, self.lyrics_action,
-                    self.info_fill_action, self.soundcheck_action, self.ipod_action, None, self.eject_action):
+                    self.info_fill_action, self.soundcheck_action, self.fix_squeaks_action, self.ipod_action, None,
+                    self.eject_action):
             ipod_menu.addSeparator() if act is None else ipod_menu.addAction(act)
         controls = bar.addMenu("Controls")
         for act in (self.play_action, self.next_action, self.previous_action, None, self.shuffle_action, self.repeat_action,
@@ -1606,6 +1609,46 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "No iPod", "Plug in your iPod first.")
             return
         CleanupDialog(self, self.ipod).exec()
+
+    def fix_squeaky_songs(self) -> None:
+        """Re-encode songs already on the iPod whose AAC wasn't made by Apple's encoder (they squeak)."""
+        from synclassic.ipod import reencode
+
+        ipod = self.ipod
+        if ipod is None:
+            QMessageBox.information(self, "No iPod", "Plug in your iPod first.")
+            return
+        if self.job is not None:
+            QMessageBox.information(self, "Busy", "Wait for the current task to finish first.")
+            return
+        answer = QMessageBox.question(
+            self, "Fix Squeaky Songs",
+            "Apple's iPod firmware plays AAC from YouTube (and from most download tools) with loud squeaks now and "
+            "then. Synclassic can re-encode those songs on the iPod with Apple's own AAC encoder (256 kbps), "
+            "which plays clean.\n\nIt checks every song first, then fixes them a few at a time (about 2 seconds "
+            "each). Each stays the same song: play counts, ratings, playlists and covers stay, and the iPod is "
+            "backed up first. You can stop any time; songs fixed so far stay fixed.\n\nFix them now?")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        def work(task):
+            task.say("Looking for songs that weren't made by Apple's encoder…")
+            songs = reencode.find(ipod, progress=lambda n, total: task.progress.emit(n, total, "Checking songs"))
+            if not songs:
+                return {"summary": "No squeaky songs: every song on the iPod is already fine."}
+            task.say(f"{len(songs)} songs to fix.")
+            result = reencode.fix(ipod, songs, say=task.say, should_stop=task.should_stop,
+                                  progress=task.progress.emit)
+            summary = f"Fixed {len(result.fixed)} songs."
+            if result.failed:
+                summary += f" {len(result.failed)} couldn't be fixed (see the activity log)."
+            return {"summary": summary}
+
+        def finished(result):
+            self._backed_up.add(ipod.root)
+            self._load_ipod_contents()
+
+        self._run_job("Fixing squeaky songs…", work, finished, verb="Fixing")
 
     def soundcheck_other_songs(self) -> None:
         from synclassic.ipod import soundcheck

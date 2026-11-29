@@ -556,6 +556,9 @@ def cmd_ipod(args) -> int:
     if action == "art":
         return _fix_art(ipod, args)
 
+    if action == "fix-squeaks":
+        return _fix_squeaks(ipod, args)
+
     if action == "audiobooks":
         from synclassic.ipod import manage
 
@@ -1092,13 +1095,14 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("ipod", help="iPod: check (default, read-only), sync, restore a backup, eject, art (fix album art), "
                                        "playlists (which go on it), size (smaller files)")
     p.add_argument("action", nargs="?", default="check", choices=["check", "sync", "restore", "eject", "art", "soundcheck", "smart", "audiobooks", "mode",
-                            "playlists", "size"])
+                            "playlists", "size", "fix-squeaks"])
     p.add_argument("names", nargs="*", help="smart: which smart playlists to have; playlists: numbers or names "
-                                            "(or 'all'); size: as-is, 256, 192 or 128")
+                                            "(or 'all'); size: as-is, 256, 192 or 128; fix-squeaks: only songs "
+                                            "with these titles")
     p.add_argument("backup", nargs="?", type=int, help="restore: backup number (see 'synclassic ipod restore')")
     p.add_argument("--path", help="the iPod's folder, if it isn't found automatically")
     p.add_argument("--ipod", help="which iPod, by name, when more than one is connected")
-    p.add_argument("--dry-run", action="store_true", help="sync: only show what would change")
+    p.add_argument("--dry-run", action="store_true", help="sync, fix-squeaks: only show what would change")
     p.add_argument("--replace", action="append", default=[], metavar="PLAYLIST",
                    help="sync: make the iPod's playlist of this name exactly Synclassic's version, even if it "
                         "waits otherwise (songs taken out of it stay on the iPod); can be given more than once")
@@ -1174,6 +1178,43 @@ def sane_terminal() -> None:
         termios.tcsetattr(sys.stdin.fileno(), termios.TCSANOW, attrs)
     except Exception:  # no termios, or termios.error: the question is still asked
         pass
+
+
+def _fix_squeaks(ipod, args) -> int:
+    """Re-encode the songs on the iPod whose AAC wasn't made by Apple's encoder (they squeak)."""
+    from synclassic.ipod import reencode
+    from synclassic.ipod.manage import ManageError
+
+    say("Looking for AAC songs that weren't made by Apple's encoder (they squeak on the iPod)…")
+    songs = reencode.find(ipod)
+    if args.names:
+        wanted = {name.casefold() for name in args.names}
+        songs = [s for s in songs if s.title.casefold() in wanted]
+    if not songs:
+        say("No squeaky songs found." if not args.names else "None of those songs need fixing.")
+        return 0
+    for song in songs[:20]:
+        say(f"  {song.artist} - {song.title}")
+    if len(songs) > 20:
+        say(f"  … and {len(songs) - 20} more")
+    minutes = max(1, round(len(songs) * 2.5 / 60 / 2))
+    say(f"{len(songs)} songs to re-encode with Apple's AAC encoder at 256 kbps (about {minutes} min). "
+        "Each stays the same song: play counts, ratings, playlists and covers stay.")
+    if args.dry_run:
+        say("(Dry run: nothing was changed.)")
+        return 0
+    if not args.yes and ask("Fix them now? [y/N] ").strip().lower() not in ("y", "yes"):
+        return 0
+    try:
+        result = reencode.fix(ipod, songs, say=say)
+    except ManageError as error:
+        say(str(error))
+        return 2
+    say(f"Fixed {len(result.fixed)} songs ({result.added_bytes / 1e9:+.2f} GB)."
+        + (f" {len(result.failed)} couldn't be fixed:" if result.failed else ""))
+    for line in result.failed:
+        say(f"  {line}")
+    return 0 if not result.failed else 2
 
 
 def ask(question: str) -> str:
