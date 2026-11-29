@@ -363,7 +363,11 @@ QLabel[role="faint"] {{ color: {k['faint']}; background: transparent; }}
 #log {{ font-family: Monaco, Menlo, monospace; font-size: 11px; border: none; border-top: 1px solid {k['splitter']}; }}
 #welcomePage, StatsPage {{ background: {k['base']}; }}
 #welcomeTitle {{ font-size: 20px; font-weight: bold; color: {k['dim']}; }}
-#welcomeText {{ color: {k['faint']}; }}
+#welcomeText {{ color: {k['dim']}; }}
+#welcomeNumber {{ color: #ffffff; font-weight: bold; font-size: 12px; border-radius: 11px;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {k['accent_mid']}, stop:1 {k['accent_end']}); }}
+#ipodScroll {{ background: transparent; }}
+QSplitter#logSplit::handle:vertical {{ height: 5px; background: transparent; }}
 #ipodPage {{ background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 {k['page_top']}, stop:1 {k['page_bottom']}); }}
 #summary {{ background: {k['panel']}; border: 1px solid {k['panel_border']}; border-radius: 6px; }}
 #details {{ background: {k['panel_soft']}; border: 1px solid {k['panel_soft_border']}; border-radius: 6px; }}

@@ -183,12 +183,13 @@ class SongTable(QTableView):
         header = self.horizontalHeader()
         header.setHighlightSections(False)
         header.setStretchLastSection(False)
+        # Name takes the room that's left; drag the other column edges to resize (remembered).
         for column, mode in enumerate([QHeaderView.ResizeMode.Stretch, QHeaderView.ResizeMode.Fixed,
-                                       QHeaderView.ResizeMode.Stretch, QHeaderView.ResizeMode.Stretch,
+                                       QHeaderView.ResizeMode.Interactive, QHeaderView.ResizeMode.Interactive,
                                        QHeaderView.ResizeMode.Interactive, QHeaderView.ResizeMode.Fixed,
                                        QHeaderView.ResizeMode.Fixed, QHeaderView.ResizeMode.Fixed]):
             header.setSectionResizeMode(column, mode)
-        for column, width in ((1, 52), (4, 110), (5, 48), (6, 70), (7, 128)):
+        for column, width in ((1, 52), (2, 160), (3, 160), (4, 110), (5, 48), (6, 70), (7, 128)):
             header.resizeSection(column, width)
         self.setStyleSheet("QTableView::item { padding: 0 4px; }")
 
@@ -323,13 +324,22 @@ class AlbumGrid(QListView):
         self.setResizeMode(QListView.ResizeMode.Adjust)
         self.setMovement(QListView.Movement.Static)
         self.setUniformItemSizes(True)
-        self.setSpacing(8)
+        self.setSpacing(0)  # the gaps are part of each grid cell (see resizeEvent)
         self.setItemDelegate(AlbumDelegate(self))
         self.setFrameShape(QFrame.Shape.NoFrame)
         self.setObjectName("albumGrid")  # background from the theme
         self.placeholder = placeholder_cover(COVER)
         self.albums: list[Album] = []
         self.clicked.connect(self._chosen)
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        # As many covers as fit on a row, spread evenly across it (no gap left over on the right).
+        # Qt always keeps room for the scroll bar when it lays out the rows, so leave it out here too.
+        scroll_bar = self.style().pixelMetric(QStyle.PixelMetric.PM_ScrollBarExtent, None, self.verticalScrollBar())
+        width = self.maximumViewportSize().width() - scroll_bar - 1
+        columns = max(1, width // (COVER + 44))
+        self.setGridSize(QSize(width // columns, COVER + 60))
 
     def set_albums(self, albums: list[Album]) -> None:
         self.model_.clear()

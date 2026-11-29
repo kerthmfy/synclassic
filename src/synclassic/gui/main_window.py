@@ -7,8 +7,8 @@ import sqlite3
 import subprocess
 import sys
 
-from PySide6.QtCore import Qt, QTimer, QUrl
-from PySide6.QtGui import QAction, QDesktopServices, QFont, QKeySequence
+from PySide6.QtCore import QSettings, Qt, QTimer, QUrl
+from PySide6.QtGui import QAction, QDesktopServices, QFont, QKeySequence, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -24,6 +24,8 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPlainTextEdit,
     QPushButton,
+    QScrollArea,
+    QSizePolicy,
     QSplitter,
     QStackedWidget,
     QTreeWidget,
@@ -48,6 +50,7 @@ from synclassic.gui.widgets import (
     ICON_ROLE,
     SECTION_ROLE,
     CapacityBar,
+    FlowRow,
     GlossyButton,
     GradientBar,
     IPodGraphic,
@@ -164,6 +167,7 @@ class MainWindow(QMainWindow):
         self.theme_changed()
         self.refresh()
         self._apply_menu_bar_player()
+        self._restore_window()
 
     # --- actions and menus ---------------------------------------------------------------------
 
@@ -314,7 +318,6 @@ class MainWindow(QMainWindow):
             row.addWidget(self._glossy(symbol, label, act, 30))
         row.addStretch(1)
         self.lcd = LcdDisplay()
-        self.lcd.setMinimumWidth(340)
         self.lcd.setMaximumWidth(460)
         self.lcd.seek.sliderReleased.connect(lambda: self.player.seek(self.lcd.seek.value()))
         row.addWidget(self.lcd)
@@ -322,7 +325,8 @@ class MainWindow(QMainWindow):
         self.search = QLineEdit()
         self.search.setProperty("search", True)
         self.search.setPlaceholderText("Search")
-        self.search.setFixedWidth(170)
+        self.search.setMinimumWidth(110)  # narrows in a small window
+        self.search.setMaximumWidth(170)
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(lambda *_: self._apply_search())
         search_box = QVBoxLayout()
@@ -432,8 +436,10 @@ class MainWindow(QMainWindow):
         header = self.table.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
-        for column in (1, 2, 3):
-            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        for column in (2, 3):  # drag their edges to resize (remembered)
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Interactive)
+            header.resizeSection(column, 160)
         header.setSectionResizeMode(4, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(5, QHeaderView.ResizeMode.Fixed)
         header.resizeSection(5, 118)
@@ -479,6 +485,8 @@ class MainWindow(QMainWindow):
         self.ipod_songs.reorder_requested.connect(self._reorder)
         for table in self._ipod_tables():
             table.doubleClicked.connect(lambda index, t=table: self._play_from_table(t, index.row()))
+            table.horizontalHeader().sectionResized.connect(
+                lambda column, _old, width, t=table: self._match_song_columns(t, column, width))
         from synclassic.gui.now_playing import NowPlayingPanel
 
         self.now_playing = NowPlayingPanel()
@@ -486,40 +494,84 @@ class MainWindow(QMainWindow):
         self.content = QStackedWidget()  # the views, or Lyrics / Visualizer over them
         self.content.addWidget(self.stack)
         self.content.addWidget(self.now_playing)
-        right_layout.addWidget(self.content, 1)
-
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setMaximumBlockCount(5000)
         self.log.setPlaceholderText("Activity will show here.")
         self.log.setObjectName("log")
-        self.log.setFixedHeight(130)
+        self.log.setMinimumHeight(60)
+        self.log_split = QSplitter(Qt.Orientation.Vertical)  # drag the line above the log to resize it
+        self.log_split.setObjectName("logSplit")
+        self.log_split.addWidget(self.content)
+        self.log_split.addWidget(self.log)
+        self.log_split.setCollapsible(0, False)
+        self.log_split.setCollapsible(1, False)
+        self.log_split.setStretchFactor(0, 1)
+        self.log_split.setSizes([520, 130])
         self.log.hide()
-        right_layout.addWidget(self.log)
+        right_layout.addWidget(self.log_split, 1)
 
         splitter.addWidget(right)
         splitter.setStretchFactor(1, 1)
-        splitter.setSizes([210, 970])
+        splitter.setSizes([230, 950])
+        self.body_split = splitter
         return splitter
 
     def _build_empty_page(self) -> QWidget:
+        from synclassic.gui.icon import paint_logo
+
         page = QWidget()
         page.setObjectName("welcomePage")
         page.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
         layout = QVBoxLayout(page)
         layout.addStretch(1)
+        logo = QLabel()
+        ratio = self.devicePixelRatioF()
+        pixmap = QPixmap(round(128 * ratio), round(128 * ratio))
+        pixmap.setDevicePixelRatio(ratio)
+        pixmap.fill(Qt.GlobalColor.transparent)
+        painter = QPainter(pixmap)
+        paint_logo(painter, 128)
+        painter.end()
+        logo.setPixmap(pixmap)
+        logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        layout.addWidget(logo)
+        layout.addSpacing(6)
         welcome = QLabel("Add your first playlist")
         welcome.setObjectName("welcomeTitle")
         welcome.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        explain = QLabel("Paste a Spotify link, pick from your Spotify account,\nor import an .m3u8 / .csv file.")
-        explain.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        explain.setObjectName("welcomeText")
+        layout.addWidget(welcome)
+        layout.addSpacing(10)
+        steps = QWidget()
+        steps.setObjectName("welcomeSteps")
+        rows = QVBoxLayout(steps)
+        rows.setContentsMargins(0, 0, 0, 0)
+        rows.setSpacing(8)
+        for number, text in ((1, "<b>Add</b> a playlist: paste a Spotify link, pick from your Spotify account, "
+                                 "or import an .m3u8 / .csv file."),
+                             (2, "<b>Update</b>: Synclassic finds each song and downloads it, with its cover and lyrics."),
+                             (3, "<b>Sync</b>: plug in your iPod and click Update &amp; Sync.")):
+            row = QHBoxLayout()
+            badge = QLabel(str(number))
+            badge.setObjectName("welcomeNumber")
+            badge.setFixedSize(22, 22)
+            badge.setAlignment(Qt.AlignmentFlag.AlignCenter)
+            line = QLabel(text)
+            line.setObjectName("welcomeText")
+            step_font = QFont(line.font())
+            step_font.setPixelSize(13)  # set here, not in the stylesheet, so the wrapped height is measured right
+            line.setFont(step_font)
+            line.setWordWrap(True)
+            row.addWidget(badge, 0, Qt.AlignmentFlag.AlignTop)
+            row.addWidget(line, 1)
+            rows.addLayout(row)
+        steps.setFixedWidth(430)
+        steps.setFixedHeight(rows.heightForWidth(430))  # room for the lines that wrap
+        layout.addWidget(steps, 0, Qt.AlignmentFlag.AlignHCenter)
+        layout.addSpacing(16)
         add_button = QPushButton("Add Playlists…")
         add_button.setProperty("aqua", True)
         add_button.clicked.connect(self.add_playlists)
-        layout.addWidget(welcome)
-        layout.addWidget(explain)
-        layout.addSpacing(10)
         layout.addWidget(add_button, 0, Qt.AlignmentFlag.AlignCenter)
         layout.addStretch(2)
         return page
@@ -528,8 +580,18 @@ class MainWindow(QMainWindow):
         page = QWidget()
         page.setObjectName("ipodPage")
         page.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(24, 18, 24, 12)
+        centred = QHBoxLayout(page)
+        centred.setContentsMargins(16, 18, 16, 12)
+        column = QWidget()
+        column.setMaximumWidth(920)  # don't stretch the boxes across a big screen
+        column.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        # Centred by space on both sides (not by alignment, which would stop the button rows from
+        # telling the page how tall they are once they wrap).
+        centred.addStretch(1)
+        centred.addWidget(column, 1000)
+        centred.addStretch(1)
+        layout = QVBoxLayout(column)
+        layout.setContentsMargins(0, 0, 0, 0)
         top = QHBoxLayout()
         from synclassic.gui.sounds import play_tick
         from synclassic.gui.virtual_ipod import VirtualIPod
@@ -542,7 +604,7 @@ class MainWindow(QMainWindow):
         self.ipod_graphic.next_requested.connect(lambda: self.player.next())
         self.ipod_graphic.previous_requested.connect(lambda: self.player.previous())
         self.ipod_graphic.cover_for = self._cover_image
-        top.addWidget(self.ipod_graphic)
+        top.addWidget(self.ipod_graphic, 0, Qt.AlignmentFlag.AlignTop)
         top.addSpacing(18)
         info = QVBoxLayout()
         self.ipod_picker = QComboBox()  # only shown when more than one iPod is connected
@@ -563,13 +625,14 @@ class MainWindow(QMainWindow):
         form.setContentsMargins(14, 10, 14, 10)
         self.ipod_details = QLabel("")
         self.ipod_details.setTextFormat(Qt.TextFormat.RichText)
+        self.ipod_details.setWordWrap(True)
         self.ipod_details.setStyleSheet("background: transparent;")
         form.addWidget(self.ipod_details)
         info.addWidget(summary)
-        buttons = QHBoxLayout()
+        buttons = FlowRow()  # rows of buttons wrap in a narrow window instead of being cut off
         from PySide6.QtWidgets import QCheckBox
 
-        self.rockbox_box = QCheckBox("Sync for Rockbox (files and .m3u8 playlists) instead of Apple's firmware")
+        self.rockbox_box = QCheckBox("Sync for Rockbox instead of Apple's firmware")
         self.rockbox_box.setToolTip("This iPod has Rockbox. Synclassic can sync for Rockbox (songs in folders, "
                                     "playlists as .m3u8) or for Apple's firmware.")
         self.rockbox_box.toggled.connect(self._rockbox_toggled)
@@ -588,9 +651,8 @@ class MainWindow(QMainWindow):
         buttons.addWidget(sync_only)
         buttons.addWidget(check)
         buttons.addWidget(eject)
-        buttons.addStretch(1)
-        info.addLayout(buttons)
-        choices = QHBoxLayout()
+        info.addWidget(buttons)
+        choices = FlowRow()
         self.ipod_choice_label = QLabel("")
         self.ipod_choice_label.setProperty("role", "dim")
         choose = QPushButton("Choose Playlists…")
@@ -598,10 +660,9 @@ class MainWindow(QMainWindow):
         choose.clicked.connect(self.choose_ipod_playlists)
         choices.addWidget(self.ipod_choice_label)
         choices.addWidget(choose)
-        choices.addStretch(1)
-        info.addLayout(choices)
+        info.addWidget(choices)
         info.addWidget(self.rockbox_box)
-        maintenance = QHBoxLayout()
+        maintenance = FlowRow()
         for text, slot in (("Backups…", self.show_backups), ("Clean Up…", self.show_cleanup),
                            ("Fix Album Art…", self.show_fix_art)):
             button = QPushButton(text)
@@ -611,8 +672,7 @@ class MainWindow(QMainWindow):
         self.scrobble_button.setToolTip("Send the plays logged on your iPod to Last.fm")
         self.scrobble_button.clicked.connect(lambda: self.scrobble_now())
         maintenance.addWidget(self.scrobble_button)
-        maintenance.addStretch(1)
-        info.addLayout(maintenance)
+        info.addWidget(maintenance)
         details_box = QFrame()
         details_box.setObjectName("details")
 
@@ -622,17 +682,24 @@ class MainWindow(QMainWindow):
         details_title.setStyleSheet("background: transparent;")
         self.ipod_tech = QLabel("")
         self.ipod_tech.setTextFormat(Qt.TextFormat.RichText)
+        self.ipod_tech.setWordWrap(True)
         self.ipod_tech.setObjectName("ipodTech")
         self.ipod_tech.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         details_layout.addWidget(details_title)
         details_layout.addWidget(self.ipod_tech)
         info.addWidget(details_box)
-        info.addStretch(1)
         top.addLayout(info, 1)
-        layout.addLayout(top, 1)
+        layout.addLayout(top)
+        layout.addSpacing(14)
         self.capacity = CapacityBar()
         layout.addWidget(self.capacity)
-        return page
+        layout.addStretch(1)
+        scroll = QScrollArea()  # a small window scrolls the page instead of cutting it off
+        scroll.setObjectName("ipodScroll")
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.Shape.NoFrame)
+        scroll.setWidget(page)
+        return scroll
 
     def _build_bottom_bar(self) -> QWidget:
         bar = GradientBar("bottombar_top", "bottombar_bottom", line_at_bottom=False)
@@ -778,7 +845,8 @@ class MainWindow(QMainWindow):
         if pending is not None:
             target = pending
             self._pending_key = None
-        target = target or first
+        if target is None and (playlists or self.ipod is not None):
+            target = first  # with nothing to show yet (no playlists, no iPod), the welcome page shows
         if target is not None:
             self.sidebar.setCurrentItem(target)
             self.current_key = target.data(0, Qt.ItemDataRole.UserRole)
@@ -3362,6 +3430,50 @@ class MainWindow(QMainWindow):
     def say(self, text: str) -> None:
         self.log.appendPlainText(text)
 
+    # --- remembering the window -----------------------------------------------------------------
+
+    def _match_song_columns(self, changed: SongTable, column: int, width: int) -> None:
+        """The iPod's song lists (Music, an album's songs, an artist's, a genre's) share column widths."""
+        if changed.horizontalHeader().sectionResizeMode(column) != QHeaderView.ResizeMode.Interactive:
+            return
+        for table in self._ipod_tables():
+            header = table.horizontalHeader()
+            if table is not changed and header.sectionSize(column) != width:
+                header.resizeSection(column, width)
+
+    def _window_settings(self) -> QSettings:
+        return QSettings(str(app_dir() / "window.ini"), QSettings.Format.IniFormat)
+
+    def _restore_window(self) -> None:
+        """Open the window as it was left: size and place, sidebar width, activity log height, columns."""
+        saved = self._window_settings()
+        geometry = saved.value("geometry")
+        if geometry is not None:
+            self.restoreGeometry(geometry)
+        body = saved.value("body")
+        if body is not None:
+            self.body_split.restoreState(body)
+        log_height = int(saved.value("log_height", 0) or 0)
+        if log_height > 0:
+            self.log_split.setSizes([max(200, self.log_split.height() - log_height), log_height])
+        library_columns = saved.value("library_columns")
+        if library_columns is not None:
+            self.table.header().restoreState(library_columns)
+        song_columns = saved.value("song_columns")
+        if song_columns is not None:
+            for table in self._ipod_tables():
+                table.horizontalHeader().restoreState(song_columns)
+
+    def _save_window(self) -> None:
+        saved = self._window_settings()
+        saved.setValue("geometry", self.saveGeometry())
+        saved.setValue("body", self.body_split.saveState())
+        if self.log.isVisible():
+            saved.setValue("log_height", self.log.height())
+        saved.setValue("library_columns", self.table.header().saveState())
+        saved.setValue("song_columns", self.ipod_songs.horizontalHeader().saveState())
+        saved.sync()
+
     def closeEvent(self, event) -> None:
         if self.job is not None:
             answer = QMessageBox.question(self, "Quit Synclassic", "Downloads are still running. Stop them and quit?")
@@ -3370,6 +3482,7 @@ class MainWindow(QMainWindow):
                 return
             self.job.task.stop()
             self.job.wait(15000)
+        self._save_window()
         self._ipod_timer.stop()
         self._refresh_timer.stop()
         self.player.stop()

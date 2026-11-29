@@ -48,6 +48,7 @@ class StatsPage(QWidget):
         layout.addLayout(row)
         self.summary = QLabel("")
         self.summary.setStyleSheet("font-size: 13px; padding: 6px 2px;")
+        self.summary.setWordWrap(True)  # a long sentence wraps instead of making the window wider
         layout.addWidget(self.summary)
         grid = QGridLayout()
         grid.setSpacing(12)

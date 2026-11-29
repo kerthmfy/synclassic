@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QElapsedTimer, QEvent, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -23,8 +23,10 @@ from PySide6.QtWidgets import (
     QStyleOptionViewItem,
     QLabel,
     QProgressBar,
+    QSizePolicy,
     QStyledItemDelegate,
     QStyle,
+    QToolTip,
     QVBoxLayout,
     QWidget,
 )
@@ -195,7 +197,170 @@ class GlossyButton(QAbstractButton):
         painter.drawPath(path)
 
 
+# --- a row of buttons that wraps ---------------------------------------------------------------------
+
+
+class FlowRow(QWidget):
+    """Widgets laid out left to right that wrap onto the next line when the row is full, like
+    words in a paragraph, so a row of buttons never gets cut off in a narrow window.
+
+    It's a widget that places its own children (not a QLayout subclass: Qt calls a layout's
+    Python code while Python is shutting down, which prints an error when the app quits)."""
+
+    def __init__(self, spacing: int = 6, parent=None):
+        super().__init__(parent)
+        self._gap = spacing
+        self._widgets: list[QWidget] = []
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+
+    def addWidget(self, widget: QWidget) -> None:  # noqa: N802
+        widget.setParent(self)
+        self._widgets.append(widget)
+        self.updateGeometry()
+
+    def _visible(self) -> list[QWidget]:
+        return [widget for widget in self._widgets if not widget.isHidden()]
+
+    @staticmethod
+    def _size(widget: QWidget) -> QSize:
+        """A widget's size as a layout would give it: what it asks for, within its minimum and maximum."""
+        return widget.sizeHint().expandedTo(widget.minimumSize()).boundedTo(widget.maximumSize())
+
+    def _arrange(self, width: int, move: bool) -> int:
+        x = y = line_height = 0
+        for widget in self._visible():
+            hint = self._size(widget)
+            if x > 0 and x + hint.width() > width:
+                x, y, line_height = 0, y + line_height + self._gap, 0
+            if move:
+                widget.setGeometry(QRect(x, y, hint.width(), hint.height()))
+            x += hint.width() + self._gap
+            line_height = max(line_height, hint.height())
+        return y + line_height
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802
+        return self._arrange(width, move=False)
+
+    def sizeHint(self):  # noqa: N802
+        widgets = self._visible()  # everything on one line
+        width = sum(self._size(w).width() for w in widgets) + self._gap * max(0, len(widgets) - 1)
+        return QSize(width, max((self._size(w).height() for w in widgets), default=0))
+
+    def minimumSizeHint(self):  # noqa: N802
+        # As narrow as its widest button. The height comes from heightForWidth (the lines it needs
+        # at the width it gets), so the minimum is just one line.
+        sizes = [self._size(w) for w in self._visible()]
+        return QSize(max((s.width() for s in sizes), default=0), max((s.height() for s in sizes), default=0))
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._arrange(self.width(), move=True)
+
+    def event(self, event):
+        if event.type() == QEvent.Type.LayoutRequest:  # a button changed size (new text) or was shown/hidden
+            self.updateGeometry()
+            self._arrange(self.width(), move=True)
+        return super().event(event)
+
+
 # --- the LCD display ---------------------------------------------------------------------------
+
+
+class LcdText(QLabel):
+    """One line of LCD text. It fades in when it changes (like iTunes' LCD) and, when it's too long
+    to fit, waits a moment and then scrolls slowly so all of it can be read."""
+
+    GAP = 48  # space between the end of the text and its next pass
+    PAUSE_MS = 2000
+
+    def __init__(self, text: str = "", parent=None):
+        super().__init__(text, parent)
+        self.setTextFormat(Qt.TextFormat.PlainText)
+        self.offset = 0
+        self._opacity = 1.0
+        self._fade = QVariantAnimation(self)
+        self._fade.setDuration(220)
+        self._fade.setStartValue(0.25)
+        self._fade.setEndValue(1.0)
+        self._fade.valueChanged.connect(self._set_opacity)
+        self._last_change = QElapsedTimer()
+        self._scroll = QTimer(self)
+        self._scroll.setInterval(40)
+        self._scroll.timeout.connect(self._step)
+        self._pause = QTimer(self)
+        self._pause.setSingleShot(True)
+        self._pause.setInterval(self.PAUSE_MS)
+        self._pause.timeout.connect(self._scroll.start)
+
+    def setText(self, text: str) -> None:  # noqa: N802
+        if text == self.text():
+            return
+        super().setText(text)
+        # Fade only now and then: download progress changes the text many times a second.
+        if self.isVisible() and (not self._last_change.isValid() or self._last_change.elapsed() > 700):
+            self._fade.start()
+        self._last_change.start()
+        self._restart()
+
+    def overflows(self) -> bool:
+        return self.fontMetrics().horizontalAdvance(self.text()) > self.contentsRect().width()
+
+    def _restart(self) -> None:
+        self._scroll.stop()
+        self.offset = 0
+        if self.isVisible() and self.overflows():
+            self._pause.start()
+        else:
+            self._pause.stop()
+        self.update()
+
+    def _set_opacity(self, value) -> None:
+        self._opacity = float(value)
+        self.update()
+
+    def _step(self) -> None:
+        self.offset += 1
+        if self.offset >= self.fontMetrics().horizontalAdvance(self.text()) + self.GAP:
+            self.offset = 0  # back at the start: rest there before the next pass
+            self._scroll.stop()
+            self._pause.start()
+        self.update()
+
+    def minimumSizeHint(self):  # noqa: N802
+        return QSize(0, super().minimumSizeHint().height())  # long text scrolls instead of widening the LCD
+
+    def showEvent(self, event):  # noqa: N802
+        super().showEvent(event)
+        self._restart()
+
+    def hideEvent(self, event):  # noqa: N802
+        super().hideEvent(event)
+        self._scroll.stop()
+        self._pause.stop()
+
+    def resizeEvent(self, event):  # noqa: N802
+        super().resizeEvent(event)
+        self._restart()
+
+    def paintEvent(self, event):  # noqa: N802
+        painter = QPainter(self)
+        painter.setOpacity(self._opacity)
+        painter.setFont(self.font())
+        painter.setPen(self.palette().color(self.foregroundRole()))
+        area = QRectF(self.contentsRect())
+        if not self.overflows():
+            painter.drawText(area, int(self.alignment()), self.text())
+            return
+        width = self.fontMetrics().horizontalAdvance(self.text())
+        painter.setClipRect(area)
+        flags = int(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
+        for start in (area.left() - self.offset, area.left() - self.offset + width + self.GAP):
+            painter.drawText(QRectF(start, area.top(), width + 2, area.height()), flags, self.text())
 
 
 class LcdDisplay(QWidget):
@@ -203,17 +368,17 @@ class LcdDisplay(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setMinimumSize(360, 50)
+        self.setMinimumSize(230, 50)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 5, 16, 5)
         layout.setSpacing(1)
-        self.primary = QLabel("Synclassic")
+        self.primary = LcdText("Synclassic")
         self.primary.setAlignment(Qt.AlignmentFlag.AlignCenter)
         font = QFont(self.font())
         font.setPixelSize(12)
         font.setBold(True)
         self.primary.setFont(font)
-        self.secondary = QLabel("")
+        self.secondary = LcdText("")
         self.secondary.setAlignment(Qt.AlignmentFlag.AlignCenter)
         small = QFont(self.font())
         small.setPixelSize(11)
@@ -310,6 +475,34 @@ class SourceListDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):  # noqa: N802
         return QSize(option.rect.width(), 22 if index.data(SECTION_ROLE) else 24)
 
+    @staticmethod
+    def _layout(option, index) -> tuple[QRectF, QRectF | None, QFont]:
+        """Where a source's name goes, and its count pill (if it has a count)."""
+        rect = QRectF(option.rect)
+        text_rect = rect.adjusted(42 + 16 * (index.data(DEPTH_ROLE) or 0), 0, -8, 0)
+        small = QFont(option.font)
+        small.setPixelSize(10)
+        small.setBold(True)
+        count = index.data(COUNT_ROLE)
+        if not count:
+            return text_rect, None, small
+        width = QFontMetrics(small).horizontalAdvance(str(count)) + 12
+        pill = QRectF(rect.right() - width - 8, rect.center().y() - 7, width, 14)
+        text_rect.setRight(pill.left() - 6)
+        return text_rect, pill, small
+
+    def helpEvent(self, event, view, option, index):  # noqa: N802
+        """A name cut short with "…" shows in full when you hover over it."""
+        if event.type() == QEvent.Type.ToolTip and index.isValid() and not index.data(SECTION_ROLE):
+            font = QFont(option.font)
+            font.setPixelSize(12)
+            font.setBold(True)  # as wide as it gets (when selected)
+            name, tip = index.data() or "", index.data(Qt.ItemDataRole.ToolTipRole) or ""
+            if QFontMetrics(font).horizontalAdvance(name) > self._layout(option, index)[0].width():
+                QToolTip.showText(event.globalPos(), f"{name}\n{tip}" if tip else name, view)
+                return True
+        return super().helpEvent(event, view, option, index)
+
     def paint(self, painter: QPainter, option, index) -> None:
         painter.save()
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
@@ -347,24 +540,18 @@ class SourceListDelegate(QStyledItemDelegate):
             painter.drawPath(triangle)
         icon_rect = QRectF(rect.left() + 18 + indent, rect.center().y() - 8, 16, 16)
         draw_source_icon(painter, icon_rect, index.data(ICON_ROLE) or "playlist")
-        text_rect = rect.adjusted(42 + indent, 0, -8, 0)
+        text_rect, pill, small = self._layout(option, index)
         count = index.data(COUNT_ROLE)
         font = QFont(option.font)
         font.setPixelSize(12)
         font.setBold(selected)
-        if count:
-            small = QFont(font)
-            small.setPixelSize(10)
-            small.setBold(True)
+        if pill is not None:
             painter.setFont(small)
-            width = QFontMetrics(small).horizontalAdvance(str(count)) + 12
-            pill = QRectF(rect.right() - width - 8, rect.center().y() - 7, width, 14)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(255, 255, 255, 230) if selected else QColor(theme.c("source_badge")))
             painter.drawRoundedRect(pill, 7, 7)
             painter.setPen(QColor(theme.SELECT_BOTTOM) if selected else QColor("#ffffff"))
             painter.drawText(pill, Qt.AlignmentFlag.AlignCenter, str(count))
-            text_rect.setRight(pill.left() - 6)
         painter.setFont(font)
         if selected:
             painter.setPen(QColor(0, 0, 0, 90))
