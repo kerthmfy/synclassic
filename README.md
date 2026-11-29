@@ -2,14 +2,14 @@
 
 <p align="center"><img src="docs/banner.png" alt="Synclassic" width="100%"></p>
 
-Synclassic puts your playlists on your iPod, the way iTunes used to. It reads your playlists
-(Spotify links, your Spotify account, `.m3u8` files, CSV exports or folders of your own music),
+An all in one music management tool for your iPod!
+
+## How it works
+
+It reads your playlists (Spotify links, your Spotify account, `.m3u8` files, CSV exports or folders of your own music),
 finds each song on YouTube Music, downloads it as a tagged **M4A** (or MP3) file with full-size
 album art and lyrics, and syncs it all to your iPod. Run it again and it only downloads and
 copies what's new.
-
-It's a Mac app in the style of iTunes 7, and it writes the iPod's own music database itself, so
-you don't need iTunes or Apple Music.
 
 **Contents:** [What you need](#what-you-need) · [Install](#install) ·
 [Your first sync](#your-first-sync) · [Using the app](#using-the-app) ·
@@ -19,11 +19,11 @@ you don't need iTunes or Apple Music.
 
 ## What you need
 
-- **A Mac:**
+- **Mac:**
   - **The download** needs a Mac with Apple silicon (M1 or later) and macOS 14.4 or later.
   - **Installing from source** works on any Mac (Intel too), with [Homebrew](https://brew.sh),
     a free tool that installs the other free tools Synclassic uses.
-- **An iPod** with Apple's firmware:
+- **iPod** with Apple's firmware:
   - iPod 5th / 5.5th generation (Video)
   - iPod classic (6th, 6.5th and 7th generation)
   - iPods formatted for Windows (FAT32), which many modded iPods are, work too.
@@ -32,8 +32,8 @@ you don't need iTunes or Apple Music.
 
 > **Advisory: what has actually been tested.** Synclassic is used day to day on one iPod: a
 > 5.5th generation (Video) with Apple's firmware. The iPod classic (6th, 6.5th, 7th generation),
-> the iPod nano 3G/4G and Rockbox are built to the same formats, and the tests check them, but
-> they haven't been tried on a real iPod yet. If you use one of those, run **Check iPod** first,
+> the iPod nano 3G/4G and Rockbox are built to the same formats, so it should still work, but
+> they haven't been tried on a real iPod as I don't have tons of those of course. If you use one of these iPods, run **Check iPod** first,
 > keep the automatic backups (`synclassic ipod restore` puts the last one back), and please
 > [report how it went](#something-not-working), good or bad.
 - **Optional:** a Spotify account (only needed for Liked Songs and some long playlists, see
@@ -41,19 +41,15 @@ you don't need iTunes or Apple Music.
 
 ## Install
 
-### Download the app (easiest)
-
 1. Download **Synclassic-….dmg** from the
    [latest release](https://github.com/kerthmfy/synclassic/releases/latest).
-2. Open it and drag **Synclassic** into **Applications**. (Don't run it from the disk image or
-   Downloads.)
-3. Open Synclassic from Applications. A short setup assistant asks where your music goes and how
-   the app should look.
+2. Open it and drag **Synclassic** into **Applications**. 
+3. Open **Synclassic**
 
 Everything it needs (ffmpeg and deno) is inside the app, so there's nothing else to install.
 
 > **Advisory: "Synclassic can't be opened" the first time.** Synclassic is free and made by one
-> person, without a paid Apple Developer account, so Apple hasn't checked ("notarized") it and
+> person, and kinda broke so I dont want to deal with having a paid Apple Developer account, so Apple hasn't notarized it and
 > macOS blocks it the first time. To open it anyway:
 >
 > 1. Try to open Synclassic once, and click **Done** (or **OK**) when macOS warns you.
