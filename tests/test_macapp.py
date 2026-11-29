@@ -32,6 +32,28 @@ def test_icon_renders_at_every_size():
         assert image.width() == size and image.pixelColor(size // 2, size // 2).alpha() > 0
 
 
+def test_icon_is_the_icon_composer_design_inside_the_macos_margin():
+    """The app icon is Kerth's exported design (resources/Synclassic.png), drawn inside the macOS
+    icon grid's margin so it's the same size as other apps in the Dock (the export itself has no
+    margin, so used as-is it would look about 25 % bigger)."""
+    from PySide6.QtGui import QGuiApplication, QImage
+
+    from synclassic.gui.icon import ARTWORK, tile_path, render_icon
+
+    _app = QGuiApplication.instance() or QGuiApplication([])
+    icon = render_icon(1024)
+    art = QImage(str(ARTWORK))
+    assert art.width() == 1024
+    tile = tile_path(1024.0).boundingRect()
+    assert 90 <= tile.left() <= 110 and icon.pixelColor(40, 512).alpha() == 0  # the margin is clear
+    for ax, ay in ((430, 350), (650, 660), (512, 950)):  # the screen, the sync badge, the tile
+        x = round(tile.left() + ax * tile.width() / 1024)
+        y = round(tile.top() + ay * tile.height() / 1024)
+        drawn, wanted = icon.pixelColor(x, y), art.pixelColor(ax, ay)
+        assert max(abs(drawn.red() - wanted.red()), abs(drawn.green() - wanted.green()),
+                   abs(drawn.blue() - wanted.blue())) < 40, (ax, ay, drawn.name(), wanted.name())
+
+
 def test_glass_icon_is_compiled_when_xcode_is_there(tmp_path, monkeypatch):
     import json
     from types import SimpleNamespace

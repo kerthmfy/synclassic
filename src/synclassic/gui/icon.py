@@ -1,12 +1,15 @@
 """The Synclassic app icon: a black iPod (Video) with a glossy Aqua-blue sync badge (the logo),
 on the white macOS rounded tile, as designed in Icon Composer (resources/Synclassic.icon).
 
-The .icon file is what macOS 26 shows (with its glass effects) when install-app can compile it;
-this drawing is the same design for the window icon and older systems."""
+The .icon file is what macOS 26 shows (with its glass effects) when the app is built with Xcode
+installed; everywhere else (the window and Dock icon, the .icns) uses the same design exported as
+resources/Synclassic.png. paint_logo draws the logo alone, for the welcome page and the setup
+assistant."""
 
 from __future__ import annotations
 
 import math
+import pathlib
 
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
@@ -14,11 +17,21 @@ from PySide6.QtGui import QColor, QFont, QIcon, QImage, QLinearGradient, QPainte
 from synclassic.gui.widgets import paint_ipod
 
 
+# The app icon as designed in Icon Composer (resources/Synclassic.icon), exported at 1024 px. Its
+# white tile fills the whole picture, so it's drawn inside the macOS grid's margin (see TILE).
+ARTWORK = pathlib.Path(__file__).parent / "resources" / "Synclassic.png"
+
+
 def render_icon(size: int) -> QImage:
+    """The app icon at `size` pixels: for the window, the Dock and the app's .icns."""
     image = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
     image.fill(Qt.GlobalColor.transparent)
     painter = QPainter(image)
-    paint_icon(painter, size)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+    rect = tile_path(float(size)).boundingRect()
+    _paint_tile_shadow(painter, rect, float(size))
+    painter.drawImage(rect, QImage(str(ARTWORK)))
     painter.end()
     return image
 
@@ -52,19 +65,26 @@ def tile_path(s: float) -> QPainterPath:
     return path
 
 
+def _paint_tile_shadow(painter: QPainter, rect: QRectF, s: float) -> None:
+    """A soft, neutral shadow under the icon's tile."""
+    painter.save()
+    painter.setPen(Qt.PenStyle.NoPen)
+    for spread, alpha in ((0.03, 7), (0.018, 11), (0.008, 16)):
+        painter.setBrush(QColor(0, 0, 0, alpha))
+        shadow = QPainterPath()
+        grown = rect.adjusted(-s * spread * 0.4, s * spread * 0.2, s * spread * 0.4, s * spread * 1.4)
+        shadow.addRoundedRect(grown, grown.width() * 0.23, grown.width() * 0.23)
+        painter.drawPath(shadow)
+    painter.restore()
+
+
 def paint_icon(painter: QPainter, size: int) -> None:
     """The whole app icon: shadow, white tile, the logo inside it, a soft top light."""
     painter.setRenderHint(QPainter.RenderHint.Antialiasing)
     s = float(size)
     path = tile_path(s)
     rect = path.boundingRect()
-    for spread, alpha in ((0.03, 7), (0.018, 11), (0.008, 16)):  # soft, neutral shadow
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.setBrush(QColor(0, 0, 0, alpha))
-        shadow = QPainterPath()
-        grown = rect.adjusted(-s * spread * 0.4, s * spread * 0.2, s * spread * 0.4, s * spread * 1.4)
-        shadow.addRoundedRect(grown, grown.width() * 0.23, grown.width() * 0.23)
-        painter.drawPath(shadow)
+    _paint_tile_shadow(painter, rect, s)
     fill = QLinearGradient(rect.topLeft(), rect.bottomLeft())
     fill.setColorAt(0, QColor("#ffffff"))
     fill.setColorAt(1, QColor("#f5f5f5"))
