@@ -7,9 +7,9 @@
 # fingerprints), so it works without Homebrew. SYNCLASSIC_NO_TOOLS=1 leaves them out; if the
 # download fails, the app is built without them and uses Homebrew's instead.
 #
-# Signing: without anything set, the app gets an "ad-hoc" signature (first open: right-click →
-# Open). With an Apple Developer ID ($99/year) it's signed properly, and notarized by Apple so it
-# opens like any app:
+# Signing: without anything set, the app gets an "ad-hoc" signature (first open: System Settings →
+# Privacy & Security → Open Anyway). With an Apple Developer ID ($99/year) it's signed properly,
+# and notarized by Apple so it opens like any app:
 #   SYNCLASSIC_SIGN_ID="Developer ID Application: Your Name (TEAMID)"   (in your keychain)
 #   and for notarizing either SYNCLASSIC_NOTARY_PROFILE=<name> (made once with
 #   xcrun notarytool store-credentials), or APPLE_ID + APPLE_TEAM_ID + APPLE_APP_PASSWORD.
@@ -57,6 +57,16 @@ if [ "${SYNCLASSIC_NO_TOOLS:-0}" != "1" ]; then
   fi
 fi
 
+echo "==> The oldest macOS it runs on"
+# Qt decides this (PySide6 6.8+ needs macOS 14.4). Read it from the bundled QtCore and write it into
+# Info.plist, so an older Mac says "needs a newer macOS" instead of opening an app that crashes.
+QTCORE="$(find "$APP/Contents" -name QtCore -type f | head -1)"
+MINOS="$(otool -l "$QTCORE" | awk '/LC_BUILD_VERSION/{found=1} found && $1=="minos"{print $2; exit}')"
+if [ -n "$MINOS" ]; then
+  plutil -replace LSMinimumSystemVersion -string "$MINOS" "$APP/Contents/Info.plist"
+  echo "    macOS $MINOS or later"
+fi
+
 echo "==> Signing"
 if [ -n "${SYNCLASSIC_SIGN_ID:-}" ]; then
   # Inside out: every program and library first, then the app, all with the hardened runtime.
@@ -72,7 +82,8 @@ if [ -n "${SYNCLASSIC_SIGN_ID:-}" ]; then
   codesign --verify --deep --strict "$APP"
   echo "    signed as $SYNCLASSIC_SIGN_ID"
 else
-  # Ad-hoc signature, so it opens on Apple silicon (first time: right-click → Open).
+  # Ad-hoc signature, so it opens on Apple silicon. The first time, macOS blocks it: System Settings →
+  # Privacy & Security → Open Anyway (on macOS 14 and earlier, right-click → Open also works).
   codesign --force --deep --sign - "$APP"
   echo "    ad-hoc (set SYNCLASSIC_SIGN_ID to sign with your Developer ID)"
 fi
