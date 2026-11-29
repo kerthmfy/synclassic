@@ -94,3 +94,12 @@ def test_cli_ipod_command(tmp_path, capsys):
     assert main(["ipod", "--path", str(root)]) == 0
     out = capsys.readouterr().out
     assert "60 songs" in out and "byte-for-byte" in out
+
+
+def test_tests_never_see_a_real_ipod():
+    """A real iPod plugged into the Mac running the tests must stay invisible to them."""
+    from synclassic.ipod import device
+
+    roots = device._candidate_roots()
+    assert all(not str(root).startswith("/Volumes") for root in roots)
+    assert find_ipods() == []

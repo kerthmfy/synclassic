@@ -13,6 +13,9 @@ def isolated_home(tmp_path, monkeypatch):
     """Every test gets its own settings/library folder and music folder."""
     home = tmp_path / "home"
     monkeypatch.setenv("SYNCLASSIC_HOME", str(home))
+    # Never see a real iPod plugged into this Mac: look for one in an empty folder instead.
+    # (Tests that want a fake iPod set SYNCLASSIC_IPOD to it themselves.)
+    monkeypatch.setenv("SYNCLASSIC_IPOD", str(tmp_path / "no-ipod-connected"))
     from synclassic import config
 
     settings = config.Settings(music_dir=str(tmp_path / "Music"), download_pause=0, full_playlist_reader=False)
