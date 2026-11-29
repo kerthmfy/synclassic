@@ -24,7 +24,7 @@ echo "==> A clean Python environment for the build"
 python3 -m venv "$BUILD/venv"
 source "$BUILD/venv/bin/activate"
 pip install --quiet --upgrade pip
-pip install --quiet . "pyinstaller>=6.10"
+pip install --quiet . "pyinstaller>=6.10" "dmgbuild==2.0.0"
 
 echo "==> The icon (.icns, and the glass Assets.car when Xcode is there)"
 python - <<'PY'
@@ -88,14 +88,10 @@ else
   echo "    ad-hoc (set SYNCLASSIC_SIGN_ID to sign with your Developer ID)"
 fi
 
-echo "==> Synclassic.dmg"
-STAGE="$BUILD/dmg"
-mkdir -p "$STAGE"
-cp -R "$APP" "$STAGE/"
-ln -s /Applications "$STAGE/Applications"
+echo "==> Synclassic.dmg (drawn background, icons in place: packaging/make_dmg.py)"
 VERSION="$(python -c 'import synclassic; print(synclassic.__version__)')"
 DMG="$ROOT/dist/Synclassic-$VERSION.dmg"
-hdiutil create -volname "Synclassic" -srcfolder "$STAGE" -ov -format UDZO "$DMG"
+QT_QPA_PLATFORM=offscreen python packaging/make_dmg.py "$APP" "$DMG" "$BUILD/Synclassic.icns"
 
 if [ -n "${SYNCLASSIC_SIGN_ID:-}" ]; then
   codesign --force --timestamp --sign "$SYNCLASSIC_SIGN_ID" "$DMG"
