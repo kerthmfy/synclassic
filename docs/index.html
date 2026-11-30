@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Synclassic</title>
+<meta name="description" content="Download your playlists and sync them to your iPod.">
+<link rel="icon" href="icon.png">
+<style>
+  body {
+    margin: 0;
+    background: #d9dbde linear-gradient(#ffffff, #d9dbde 600px) no-repeat;
+    color: #333;
+    font: 13px/1.5 "Lucida Grande", "Lucida Sans Unicode", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  }
+  a { color: #0066cc; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .nav {
+    max-width: 880px;
+    margin: 18px auto 0;
+    height: 34px;
+    border: 1px solid #8a8a8a;
+    border-radius: 5px;
+    background: linear-gradient(#eeeeee, #c9c9c9 50%, #b8b8b8 50%, #c4c4c4);
+    box-shadow: 0 1px 2px rgba(0,0,0,.25), inset 0 1px 0 rgba(255,255,255,.7);
+    display: flex;
+  }
+  .nav a {
+    flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-align: center;
+    line-height: 34px;
+    color: #222;
+    text-shadow: 0 1px 0 rgba(255,255,255,.7);
+    border-left: 1px solid rgba(255,255,255,.5);
+    border-right: 1px solid rgba(0,0,0,.18);
+  }
+  .nav a:hover { text-decoration: none; background: linear-gradient(#e3e3e3, #b5b5b5 50%, #a4a4a4 50%, #b0b0b0); }
+  .nav a:first-child { border-left: 0; border-radius: 5px 0 0 5px; }
+  .nav a:last-child { border-right: 0; border-radius: 0 5px 5px 0; }
+
+  .page {
+    max-width: 880px;
+    margin: 14px auto 0;
+    background: #fff;
+    border: 1px solid #c8c8c8;
+    border-radius: 6px;
+    box-shadow: 0 2px 6px rgba(0,0,0,.12);
+    overflow: hidden;
+  }
+
+  .hero { text-align: center; padding: 36px 24px 0; }
+  .hero img.icon { width: 112px; height: 112px; }
+  h1 {
+    font: 300 44px/1.1 "Myriad Pro", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    margin: 10px 0 6px;
+    color: #222;
+    letter-spacing: -1px;
+  }
+  .tagline { font-size: 17px; color: #666; margin: 0 0 22px; }
+
+  .button {
+    display: inline-block;
+    padding: 9px 26px;
+    border-radius: 18px;
+    border: 1px solid #1d5fa8;
+    background: linear-gradient(#8ec5f7, #3a8ee6 50%, #1f74d4 50%, #4ba0ee);
+    box-shadow: 0 1px 3px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.6);
+    color: #fff;
+    font-size: 15px;
+    font-weight: bold;
+    text-shadow: 0 -1px 0 rgba(0,0,0,.35);
+  }
+  .button:hover { text-decoration: none; background: linear-gradient(#9fd0fa, #4a9bef 50%, #2a80e0 50%, #5aabf3); }
+  .small { font-size: 11px; color: #888; margin: 8px 0 0; }
+
+  .shot { padding: 30px 24px 64px; text-align: center; }
+  .shot img {
+    max-width: 100%;
+    border: 1px solid #999;
+    border-radius: 5px 5px 0 0;
+    box-shadow: 0 4px 14px rgba(0,0,0,.25);
+    display: block;
+    margin: 0 auto;
+    -webkit-box-reflect: below 1px linear-gradient(transparent 88%, rgba(255,255,255,.3));
+  }
+
+  .section { padding: 26px 40px; border-top: 1px solid #e3e3e3; }
+  h2 { font-size: 18px; color: #222; margin: 0 0 10px; }
+  .cols { display: flex; gap: 40px; }
+  .cols > div { flex: 1; }
+  ul, ol { margin: 0; padding-left: 20px; }
+  li { margin: 3px 0; }
+  .note {
+    background: #fffbe0;
+    border: 1px solid #e6d98c;
+    border-radius: 4px;
+    padding: 10px 14px;
+    margin-top: 14px;
+  }
+  code {
+    font: 12px Monaco, Menlo, monospace;
+    background: #f2f2f2;
+    border: 1px solid #ddd;
+    border-radius: 3px;
+    padding: 0 4px;
+  }
+
+  .footer {
+    max-width: 880px;
+    margin: 0 auto;
+    padding: 14px 16px 30px;
+    font-size: 11px;
+    color: #777;
+    text-shadow: 0 1px 0 rgba(255,255,255,.6);
+    text-align: center;
+  }
+
+  @media (max-width: 920px) {
+    .nav, .page { margin-left: 16px; margin-right: 16px; }
+  }
+  @media (max-width: 640px) {
+    .cols { flex-direction: column; gap: 20px; }
+    .section { padding: 22px 20px; }
+    .nav a { font-size: 12px; }
+    .nav a.wide { display: none; }
+    h1 { font-size: 36px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="nav">
+  <a href="#">Synclassic</a>
+  <a href="#download">Download</a>
+  <a class="wide" href="#needs">What you need</a>
+  <a href="https://github.com/kerthmfy/synclassic#readme">Guide</a>
+  <a href="https://github.com/kerthmfy/synclassic">GitHub</a>
+</div>
+
+<div class="page">
+  <div class="hero">
+    <img class="icon" src="icon.png" alt="">
+    <h1>Synclassic</h1>
+    <p class="tagline">Your playlists, on your iPod.</p>
+    <a class="button" id="download" href="https://github.com/kerthmfy/synclassic/releases/latest">Download for Mac</a>
+    <p class="small">Free. Mac with Apple silicon, macOS 14.4 or later.</p>
+  </div>
+
+  <div class="shot"><img src="banner/window.png" alt="The Synclassic window"></div>
+
+  <div class="section">
+    <h2>What it does</h2>
+    <p>It reads your playlists (Spotify links, your Spotify account, <code>.m3u8</code> files, CSV exports or
+    folders of your own music), finds each song on YouTube Music, downloads it as an M4A or MP3 file with its
+    cover and lyrics, and syncs it all to your iPod. Run it again and it only does what's new.</p>
+  </div>
+
+  <div class="section" id="needs">
+    <div class="cols">
+      <div>
+        <h2>What you need</h2>
+        <ul>
+          <li>A Mac with Apple silicon and macOS 14.4 or later. Intel Macs can
+            <a href="https://github.com/kerthmfy/synclassic#install-from-source">install from source</a>.</li>
+          <li>An iPod 5th / 5.5th generation (Video) or iPod classic, with Apple's firmware or Rockbox.</li>
+        </ul>
+        <p class="small">Tested day to day on an iPod 5.5G. The other models should work but haven't been tried.</p>
+      </div>
+      <div>
+        <h2>Install</h2>
+        <ol>
+          <li>Download <b>Synclassic.dmg</b>.</li>
+          <li>Drag <b>Synclassic</b> into <b>Applications</b>.</li>
+          <li>Open it.</li>
+        </ol>
+      </div>
+    </div>
+    <div class="note">
+      <b>"Synclassic can't be opened"?</b> It isn't notarized by Apple. Try opening it once, then go to
+      <b>System Settings &rarr; Privacy &amp; Security</b> and click <b>Open Anyway</b>. You only do this once.
+    </div>
+  </div>
+</div>
+
+<div class="footer">
+  Synclassic by <a href="https://github.com/kerthmfy">kerthmfy</a>.
+  Not affiliated with Apple. iPod is a trademark of Apple Inc.
+</div>
+
+</body>
+</html>
