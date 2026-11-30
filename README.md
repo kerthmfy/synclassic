@@ -4,6 +4,8 @@
 
 An all in one music management tool for your iPod!
 
+**Website:** [kerthmfy.github.io/synclassic](https://kerthmfy.github.io/synclassic/)
+
 ## How it works
 
 It reads your playlists (Spotify links, your Spotify account, `.m3u8` files, CSV exports or folders of your own music),
