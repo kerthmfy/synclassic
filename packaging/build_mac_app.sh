@@ -45,6 +45,8 @@ PY
 echo "==> Synclassic.app"
 pyinstaller --noconfirm --clean --distpath "$ROOT/dist" --workpath "$BUILD/pyinstaller" packaging/synclassic.spec
 APP="$ROOT/dist/Synclassic.app"
+echo "==> Leaving out the parts of Qt the app never uses"
+python packaging/prune_qt.py "$APP"
 if [ -f "$BUILD/resources/Assets.car" ]; then
   cp "$BUILD/resources/Assets.car" "$APP/Contents/Resources/Assets.car"
 fi
