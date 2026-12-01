@@ -1643,14 +1643,21 @@ class MainWindow(QMainWindow):
             return
 
         def work(task):
+            corrected = ""
+            stale = reencode.stale_sizes(ipod)
+            if stale:
+                task.say(f"{len(stale)} re-encoded songs stop early (the iPod's database still has their old size); "
+                         "correcting that…")
+                reencode.repair_sizes(ipod, stale, say=task.say)
+                corrected = f"Corrected {len(stale)} songs that stopped early. "
             task.say("Looking for songs that weren't made by Apple's encoder…")
             songs = reencode.find(ipod, progress=lambda n, total: task.progress.emit(n, total, "Checking songs"))
             if not songs:
-                return {"summary": "No squeaky songs: every song on the iPod is already fine."}
+                return {"summary": corrected + "No squeaky songs: every song on the iPod is already fine."}
             task.say(f"{len(songs)} songs to fix.")
             result = reencode.fix(ipod, songs, say=task.say, should_stop=task.should_stop,
                                   progress=task.progress.emit, fresh=reencode.download_fresh)
-            summary = f"Fixed {len(result.fixed)} songs."
+            summary = corrected + f"Fixed {len(result.fixed)} songs."
             if result.replaced:
                 summary += f" Replaced {len(result.replaced)} damaged songs with fresh copies."
             if result.failed:
@@ -2694,6 +2701,8 @@ class MainWindow(QMainWindow):
                                   + ", ".join(f"{w}×{h}" for _, w, h in report.artwork_sizes) if report.artwork_db else "none"),
                 ("Leftover files", f"{report.unlisted_files}" + (" (Clean Up… can fix this)" if report.unlisted_files else "")),
                 ("Missing files", f"{len(report.missing_files)}" + (" (Clean Up… can fix this)" if report.missing_files else "")),
+                ("Size doesn't match the file", f"{len(report.wrong_sizes)}" + (" (the iPod may stop these early)"
+                                                                     if report.wrong_sizes else "")),
                 ("Plays not yet saved", "yes (saved at the next change or sync)" if report.play_counts_file else "no"),
                 ("Last Synclassic sync", (last_sync or "never").replace("T", " ")),
                 ("Backups", f"{backups} (Backups… to restore one)"),

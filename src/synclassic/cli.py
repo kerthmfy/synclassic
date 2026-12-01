@@ -1201,10 +1201,26 @@ def _fix_squeaks(ipod, args) -> int:
     from synclassic.ipod import reencode
     from synclassic.ipod.manage import ManageError
 
+    wanted = {name.casefold() for name in args.names or []}
+    stale = [s for s in reencode.stale_sizes(ipod) if not wanted or s.title.casefold() in wanted]
+    if stale:
+        say(f"{len(stale)} re-encoded songs stop early on the iPod (its database still has their old size):")
+        for song in stale[:20]:
+            say(f"  {song.artist} - {song.title}")
+        if len(stale) > 20:
+            say(f"  … and {len(stale) - 20} more")
+        if args.dry_run:
+            say("(Dry run: nothing was changed.)")
+        elif args.yes or ask("Correct their size now (nothing else changes)? [y/N] ").strip().lower() in ("y", "yes"):
+            try:
+                reencode.repair_sizes(ipod, stale, say=say)
+            except ManageError as error:
+                say(str(error))
+                return 2
+            say(f"Corrected {len(stale)} songs: they play to the end again.")
     say("Looking for AAC songs that weren't made by Apple's encoder (they squeak on the iPod)…")
     songs = reencode.find(ipod)
-    if args.names:
-        wanted = {name.casefold() for name in args.names}
+    if wanted:
         songs = [s for s in songs if s.title.casefold() in wanted]
     if not songs:
         say("No squeaky songs found." if not args.names else "None of those songs need fixing.")

@@ -242,6 +242,23 @@ MHIT_ID, MHIT_FILETYPE, MHIT_RATING, MHIT_SIZE, MHIT_LENGTH = 0x10, 0x18, 0x1F, 
 MHIT_TRACK_NUMBER, MHIT_TOTAL_TRACKS, MHIT_YEAR, MHIT_BITRATE, MHIT_SAMPLE_RATE = 0x2C, 0x30, 0x34, 0x38, 0x3C
 MHIT_PLAY_COUNT, MHIT_DISC_NUMBER, MHIT_TOTAL_DISCS, MHIT_DATE_ADDED, MHIT_DBID = 0x50, 0x5C, 0x60, 0x68, 0x70
 MHIT_MEDIA_TYPE = 0xD0
+# A second copy of the file's size, written by some tools (iTunes-style databases, iOpenPod). When it's
+# set, the iPod stops playing a song once it has read that many bytes, so it must follow MHIT_SIZE.
+MHIT_SIZE_COPY = 0x12C
+
+
+def size_matches(mhit: Chunk, size: int) -> bool:
+    """Does the database's size of a song (both copies, when there are two) match its file?"""
+    if mhit.u32(MHIT_SIZE) != size:
+        return False
+    return len(mhit.header) < MHIT_SIZE_COPY + 4 or mhit.u32(MHIT_SIZE_COPY) in (0, size)
+
+
+def set_file_size(mhit: Chunk, size: int) -> None:
+    """A song's file changed size: record it (and in the copy of the size, when the database has one)."""
+    mhit.set_u32(MHIT_SIZE, size)
+    if len(mhit.header) >= MHIT_SIZE_COPY + 4 and mhit.u32(MHIT_SIZE_COPY):
+        mhit.set_u32(MHIT_SIZE_COPY, size)
 
 
 @dataclass

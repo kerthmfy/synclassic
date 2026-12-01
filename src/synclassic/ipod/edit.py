@@ -233,7 +233,7 @@ class Editor:
             if length >= 0x90 and song.released_unix:
                 mhit.set_u32(0x8C, (song.released_unix + MAC_EPOCH_OFFSET) & 0xFFFFFFFF)
         if length >= 0x130 and template is not None and template.u32(0x12C) == template.u32(0x24):
-            mhit.set_u32(0x12C, song.size)
+            mhit.set_u32(itunesdb.MHIT_SIZE_COPY, song.size)
         if length >= 0x12C and template is not None and template.u64(0x124) == template.u64(0x70):
             mhit.set_u64(0x124, dbid)
 
@@ -306,15 +306,21 @@ class Editor:
                 raise ValueError(f"Unknown song field: {name}")
 
     def set_file_info(self, song_id: int, size: int, kbps: int, length_ms: int | None = None) -> None:
-        """A song's file was replaced in place (same name, same song): record its new size and bitrate
-        (and length, when a fresh copy replaced a damaged one)."""
+        """A song's file was replaced in place (same name, same song): record what describes the new file,
+        its size, bitrate and length, and drop what only described the old one."""
         mhit = next((c for c in self.songs_list.children if c.tag == b"mhit" and c.u32(0x10) == song_id), None)
         if mhit is None:
             raise itunesdb.DatabaseError("That song is no longer on the iPod.")
-        mhit.set_u32(itunesdb.MHIT_SIZE, size)
+        itunesdb.set_file_size(mhit, size)  # both copies: the iPod stops a song after the second one's bytes
         mhit.set_u32(itunesdb.MHIT_BITRATE, kbps)
         if length_ms:
             mhit.set_u32(itunesdb.MHIT_LENGTH, length_ms)
+        # Gapless playback details (other tools write them) count the old file's samples and bytes; a song
+        # added fresh has none, so the replaced one gets none either: pregap, sample count, postgap,
+        # gapless data and the gapless flag.
+        for offset, width in ((0xB8, 4), (0xBC, 8), (0xC8, 4), (0xF8, 4), (0x100, 2)):
+            if len(mhit.header) >= offset + width:
+                mhit.header[offset:offset + width] = bytes(width)
 
     # --- playlists ----------------------------------------------------------------------------
 

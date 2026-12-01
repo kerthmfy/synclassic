@@ -44,6 +44,15 @@ def test_which_songs_need_fixing(tmp_path):
     assert not reencode.needs_fix(lossless) and not reencode.needs_fix(tmp_path / "missing.m4a")
 
 
+def set_size_copy(ipod, sizes: dict[str, int]) -> None:
+    """Give songs (by title) the second copy of their size, as iOpenPod and iTunes-style databases have."""
+    db = read_db(ipod)
+    for s in itunesdb.songs(db):
+        if s.title in sizes:
+            s.chunk.set_u32(itunesdb.MHIT_SIZE_COPY, sizes[s.title])
+    ipod.database_path.write_bytes(itunesdb.serialize(db))
+
+
 def test_squeaky_songs_are_reencoded_in_place(tmp_path, ipod):
     if not convert.apple_encoder():
         pytest.skip("needs ffmpeg with Apple's AAC encoder (aac_at)")
@@ -55,6 +64,13 @@ def test_squeaky_songs_are_reencoded_in_place(tmp_path, ipod):
     tags.save()
     itunes_encoded(pathlib.Path(second.file_path))
     sync.apply_plan(library, sync.make_plan(library, ipod), lambda s: None)
+    synced = {s.title: s for s in itunesdb.songs(read_db(ipod))}
+    set_size_copy(ipod, {title: synced[title].size for title in ("New Song 1", "New Song 2")})
+    db = read_db(ipod)  # gapless details another tool wrote for the old file (sample count, gapless flag)
+    for s in itunesdb.songs(db):
+        s.chunk.set_u64(0xBC, 123_456)
+        s.chunk.header[0x100:0x102] = (1).to_bytes(2, "little")
+    ipod.database_path.write_bytes(itunesdb.serialize(db))
     before = {s.title: s for s in itunesdb.songs(read_db(ipod))}
     other = (ipod.root / before["New Song 2"].relative_path).read_bytes()
 
@@ -68,9 +84,15 @@ def test_squeaky_songs_are_reencoded_in_place(tmp_path, ipod):
     assert (fixed.id, fixed.dbid, fixed.location) == (old.id, old.dbid, old.location)  # the same song
     on_ipod = ipod.root / fixed.relative_path
     assert fixed.size == on_ipod.stat().st_size and fixed.chunk.u32(itunesdb.MHIT_BITRATE) == 256
+    # The iPod stops a song after the second copy of its size, so it must be the new file's size too.
+    assert fixed.chunk.u32(itunesdb.MHIT_SIZE_COPY) == on_ipod.stat().st_size != old.size
+    assert fixed.chunk.u64(0xBC) == 0 and fixed.chunk.u16(0x100) == 0  # the old file's gapless details go
+    assert abs(fixed.length_ms - MP4(on_ipod).info.length * 1000) < 2  # the new file's own length
+    assert after["New Song 2"].chunk.u64(0xBC) == 123_456  # the song left alone keeps them
     tags = MP4(on_ipod).tags
     assert tags["\xa9nam"] == ["New Song 1"] and tags["covr"] and reencode.MARK in tags
     assert (ipod.root / after["New Song 2"].relative_path).read_bytes() == other  # left alone
+    assert after["New Song 2"].chunk.u32(itunesdb.MHIT_SIZE_COPY) == before["New Song 2"].size
     assert reencode.find(ipod) == []  # running it again does nothing
     assert check(ipod).safe_to_manage
 
@@ -99,6 +121,46 @@ def test_fix_squeaky_songs_from_the_ipod_menu(tmp_path, ipod, monkeypatch):
     assert wait_until(app, lambda: window.job is None, seconds=60)
     assert reencode.find(ipod) == [] and "[1/1] Fixed Synclassic Artist - New Song 1" in window.log.toPlainText()
     window.close()
+
+
+def test_songs_that_stop_early_get_their_size_corrected(tmp_path, ipod):
+    """Synclassic 0.2.2 re-encoded songs but left their old size in the database's second size field:
+    the iPod stopped them where the old file ended. Fix Squeaky Songs corrects that (nothing else)."""
+    library = library_with(tmp_path, {"Mix": [song(1), song(2)]})
+    first, second = library.playlist_tracks(library.playlist_by_name("Mix"))
+    convert.mark_apple_aac(pathlib.Path(first.file_path))  # one Synclassic re-encoded, one it didn't
+    sync.apply_plan(library, sync.make_plan(library, ipod), lambda s: None)
+    set_size_copy(ipod, {"New Song 1": 1000, "New Song 2": 1000})  # the old, smaller files' sizes
+    before = {s.title: s for s in itunesdb.songs(read_db(ipod))}
+    files = {p: p.read_bytes() for p in (ipod.root / "iPod_Control" / "Music").rglob("*.m4a")}
+
+    assert sorted(check(ipod).wrong_sizes) == ["Synclassic Artist - New Song 1", "Synclassic Artist - New Song 2"]
+    stale = reencode.stale_sizes(ipod)
+    assert [s.title for s in stale] == ["New Song 1"]  # not a song Synclassic didn't re-encode
+    assert reencode.repair_sizes(ipod, stale, say=lambda s: None) == 1
+
+    after = {s.title: s for s in itunesdb.songs(read_db(ipod))}
+    repaired = after["New Song 1"]
+    assert repaired.chunk.u32(itunesdb.MHIT_SIZE_COPY) == (ipod.root / repaired.relative_path).stat().st_size
+    assert repaired.size == before["New Song 1"].size and repaired.length_ms == before["New Song 1"].length_ms
+    assert repaired.chunk.u32(itunesdb.MHIT_BITRATE) == before["New Song 1"].chunk.u32(itunesdb.MHIT_BITRATE)
+    assert after["New Song 2"].chunk.u32(itunesdb.MHIT_SIZE_COPY) == 1000  # left alone
+    assert {p: p.read_bytes() for p in files} == files  # no song file was touched
+    assert reencode.stale_sizes(ipod) == [] and check(ipod).safe_to_manage
+    assert check(ipod).wrong_sizes == ["Synclassic Artist - New Song 2"]  # still reported, for the user to see
+
+
+def test_a_sync_corrects_songs_that_stop_early(tmp_path, ipod):
+    library = library_with(tmp_path, {"Mix": [song(1)]})
+    (first,) = library.playlist_tracks(library.playlist_by_name("Mix"))
+    convert.mark_apple_aac(pathlib.Path(first.file_path))
+    sync.apply_plan(library, sync.make_plan(library, ipod), lambda s: None)
+    set_size_copy(ipod, {"New Song 1": 1000})
+    said = []
+    sync.apply_plan(library, sync.make_plan(library, ipod), said.append)
+    (synced,) = [s for s in itunesdb.songs(read_db(ipod)) if s.title == "New Song 1"]
+    assert synced.chunk.u32(itunesdb.MHIT_SIZE_COPY) == (ipod.root / synced.relative_path).stat().st_size
+    assert "Corrected 1 songs that stopped early on the iPod." in said and check(ipod).safe_to_manage
 
 
 def damage(path: pathlib.Path) -> pathlib.Path:

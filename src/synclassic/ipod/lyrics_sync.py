@@ -155,9 +155,7 @@ def fill_ipod(ipod: IPod, library=None, finder: lyrics.LyricsFinder | None = Non
         for song in itunesdb.songs(session.db):
             if song.dbid in changed:
                 mhit = song.chunk
-                if len(mhit.header) >= 0x130 and mhit.u32(0x12C) == mhit.u32(0x24):
-                    mhit.set_u32(0x12C, changed[song.dbid])
-                mhit.set_u32(0x24, changed[song.dbid])
+                itunesdb.set_file_size(mhit, changed[song.dbid])
                 mhit.set_u8(LYRICS_FLAG, 1)
         session.commit()
     return result

@@ -25,6 +25,7 @@ class CheckReport:
     playlists: list[tuple[str, int, bool]] = field(default_factory=list)  # (name, songs, smart)
     podcast_playlists: int = 0
     missing_files: list[str] = field(default_factory=list)
+    wrong_sizes: list[str] = field(default_factory=list)  # "Artist - Title": the database's size isn't the file's
     unlisted_files: int = 0
     round_trip_ok: bool = False
     hashed_database: bool = False
@@ -86,8 +87,12 @@ def check(ipod: IPod) -> CheckReport:
         else:
             report.other_media += 1
         if song.location:
-            if not (ipod.root / song.relative_path).is_file():
+            path = ipod.root / song.relative_path
+            if not path.is_file():
                 report.missing_files.append(song.relative_path)
+            elif not itunesdb.size_matches(song.chunk, path.stat().st_size):
+                # The iPod stops a song after the size it was told, so a smaller one cuts it off.
+                report.wrong_sizes.append(f"{song.artist} - {song.title}")
 
     for playlist in itunesdb.playlists(db, 2):
         if not playlist.is_master:
@@ -219,6 +224,12 @@ def format_report(report: CheckReport) -> list[str]:
         lines.append(f"  Database: {report.database_size / 1024:.0f} KB, sections {report.sections}")
         if report.missing_files:
             lines.append(f"  ⚠ {len(report.missing_files)} songs are listed but their file is missing on the iPod")
+        if report.wrong_sizes:
+            lines.append(f"  ⚠ {len(report.wrong_sizes)} songs' size in the database isn't their file's size "
+                         "(the iPod may stop them early; a sync corrects the ones Synclassic changed):")
+            lines.extend(f"      • {name}" for name in report.wrong_sizes[:10])
+            if len(report.wrong_sizes) > 10:
+                lines.append(f"      …and {len(report.wrong_sizes) - 10} more")
         if report.unlisted_files:
             lines.append(f"  · {report.unlisted_files} music files on the iPod aren't in the database (leftovers; they use space)")
         names = {3: "songs", 4: "albums", 5: "artists", 7: "genres", 0x12: "composers", 0x1D: "shows",

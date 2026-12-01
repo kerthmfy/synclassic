@@ -687,6 +687,16 @@ def apply_plan(
         except ValueError:
             say("The iPod's play counts file couldn't be read; it was left alone.")
             counts_file = None  # type: ignore[assignment]
+    # Songs Synclassic 0.2.2 re-encoded kept their old size in the database's copy of it, so the iPod
+    # stopped them early: correct that on every sync.
+    from synclassic.ipod import reencode
+
+    stale = {s.song_id: s.path.stat().st_size for s in reencode.stale_sizes(ipod, db)}
+    if stale:
+        for song in itunesdb.songs(db):
+            if song.id in stale:
+                itunesdb.set_file_size(song.chunk, stale[song.id])
+        say(f"Corrected {len(stale)} songs that stopped early on the iPod.")
     songs_before = itunesdb.songs(db)
     for otg in playcounts.otg_files(itunes):
         positions = playcounts.parse_otg(otg.read_bytes())

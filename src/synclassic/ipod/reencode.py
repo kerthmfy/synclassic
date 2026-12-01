@@ -9,8 +9,12 @@ every song ends up made the same way. New songs are re-encoded on their way to t
 1. the file is copied off the iPod and re-encoded with Apple's own AAC encoder at 256 kbps;
 2. its sound must decode without errors; then every tag (details, cover, lyrics) is copied over,
    plus a mark that it's Apple-encoded, and it must be as long as the old one;
-3. it replaces the old file under the same name, and the song's size and bitrate are updated in
-   the iPod's database. It stays the same song: play counts, ratings, playlists and artwork stay.
+3. it replaces the old file under the same name, and the song's size (both copies of it, see
+   itunesdb.MHIT_SIZE_COPY) and bitrate are updated in the iPod's database. It stays the same song:
+   play counts, ratings, playlists and artwork stay.
+
+Synclassic 0.2.2 left the second copy of the size alone, so the iPod stopped re-encoded songs where
+the old, smaller file ended; `stale_sizes` finds those songs and `repair_sizes` corrects them.
 
 Left alone: Apple Lossless and MP3, AAC that iTunes encoded (it has iTunes' own tags), and files
 Synclassic already made with Apple's encoder (the mark), so a repair that stops can be run again.
@@ -113,6 +117,42 @@ def find(ipod: IPod, db: itunesdb.Chunk | None = None, run=subprocess.run,
     return found
 
 
+def stale_sizes(ipod: IPod, db: itunesdb.Chunk | None = None) -> list[Squeaky]:
+    """Songs Synclassic re-encoded whose database entry still has the old file's size in its second
+    size field (Synclassic 0.2.2 didn't update it). The iPod stops them early, where the old file ended."""
+    db = db if db is not None else itunesdb.parse(ipod.database_path.read_bytes())
+    found = []
+    for song in itunesdb.songs(db):
+        mhit, path = song.chunk, ipod.root / song.relative_path
+        if len(mhit.header) < itunesdb.MHIT_SIZE_COPY + 4 or not mhit.u32(itunesdb.MHIT_SIZE_COPY):
+            continue
+        if not song.location.lower().endswith(".m4a") or not path.is_file():
+            continue
+        if mhit.u32(itunesdb.MHIT_SIZE_COPY) == path.stat().st_size:
+            continue
+        try:
+            from mutagen.mp4 import MP4
+
+            marked = MARK in (MP4(path).tags or {})
+        except Exception:
+            marked = False
+        if marked:  # only songs Synclassic re-encoded: their file is the one that changed
+            found.append(Squeaky(song.id, song.title, song.artist, path, song.length_ms, song.album))
+    return found
+
+
+def repair_sizes(ipod: IPod, songs: list[Squeaky], say: Say = print) -> int:
+    """Put each song's real file size in its database entry (both size fields). Nothing else changes."""
+    from synclassic.ipod.manage import EditSession
+
+    session = EditSession(ipod, say)
+    bitrates = {s.id: s.chunk.u32(itunesdb.MHIT_BITRATE) for s in itunesdb.songs(session.db)}
+    for song in songs:
+        session.editor.set_file_info(song.song_id, song.path.stat().st_size, bitrates.get(song.song_id, TARGET.kbps))
+    session.commit()
+    return len(songs)
+
+
 def decodes_cleanly(path: pathlib.Path, run=subprocess.run) -> bool:
     """Does the sound decode from start to finish without errors? (Only the audio, not the cover.)"""
     check = run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), "-map", "0:a:0", "-f", "null", "-"],
@@ -211,11 +251,9 @@ def fix(ipod: IPod, songs: list[Squeaky], say: Say = print, should_stop: Callabl
                         old_size = song.path.stat().st_size
                         part.replace(song.path)  # same name: the iPod's database still points at it
                         size = song.path.stat().st_size
-                        length_ms = None
-                        if was_replaced:
-                            from mutagen.mp4 import MP4
+                        from mutagen.mp4 import MP4
 
-                            length_ms = round(MP4(song.path).info.length * 1000)
+                        length_ms = round(MP4(song.path).info.length * 1000)  # the new file's own length
                         session.editor.set_file_info(song.song_id, size, TARGET.kbps, length_ms)
                         (result.replaced if was_replaced else result.fixed).append(name)
                         result.added_bytes += size - old_size
