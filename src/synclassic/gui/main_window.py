@@ -279,7 +279,7 @@ class MainWindow(QMainWindow):
             self, "About Synclassic",
             f"<b>Synclassic {__version__}</b><br>Your playlists on your iPod.<br><br>"
             "Made with &lt;3 by kerthmfy<br>"
-            "<a href='https://kerthmfy.github.io/synclassic/'>kerthmfy.github.io/synclassic</a>"))
+            "<a href='https://kerthmfy.github.io/thegoat/'>kerthmfy.github.io/thegoat</a>"))
         help_menu.addAction(about)
 
     # --- layout -----------------------------------------------------------------------------
