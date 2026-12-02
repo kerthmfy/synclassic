@@ -204,7 +204,8 @@ In the app: **+** → **File or Folder** → **Choose Folder…** for a whole fo
 If an external drive isn't connected, its songs stay in your playlists and on the iPod until it's back.
 
 For a Deezer, YouTube Music or SoundCloud link, the songs are found on YouTube Music and
-downloaded the same way as songs from a Spotify playlist.
+downloaded from there, the same way as for a Spotify playlist (Spotify itself only gives the song
+list).
 
 ### Other music services
 
@@ -724,9 +725,25 @@ needs.
 
 ## Notes
 
-- Downloading from YouTube is against YouTube's Terms of Service. Use Synclassic for your own
-  personal listening.
 - Settings, login and the library database live in `~/Library/Application Support/Synclassic`.
+
+## Legal
+
+- **For personal use.** Synclassic is meant for putting music you have the right to listen to on
+  your own iPod. You're responsible for following copyright law where you live and the terms of
+  the services you use. Downloading from YouTube is against YouTube's Terms of Service.
+- **What it does and doesn't do.** Playlists are read from Spotify, Deezer and the others only for
+  their song lists (names, artists, lengths, covers); no audio comes from Spotify or Deezer, and
+  Synclassic doesn't remove or get around DRM. Songs are fetched with
+  [yt-dlp](https://github.com/yt-dlp/yt-dlp), a separate open-source project.
+- **No music in this project.** The repository, the app and the website contain no music. Tests
+  use generated tones and an anonymized test database, and screenshots use demo data.
+- **Not affiliated** with Apple, Spotify, Google / YouTube, Deezer or SoundCloud. iPod, iTunes,
+  Spotify, YouTube, Deezer and SoundCloud are trademarks of their owners, named here only to say
+  what Synclassic works with.
+- **No warranty.** Synclassic is free software under the GPL-3.0-or-later license and comes
+  without any warranty (see [LICENSE](LICENSE)). It backs up your iPod before changing it, but
+  keep your own backups of music that matters to you.
 
 ## For developers
 

@@ -274,7 +274,12 @@ class MainWindow(QMainWindow):
         help_menu.addAction(report)
         about = QAction("About Synclassic", self)
         about.triggered.connect(lambda: QMessageBox.about(
-            self, "About Synclassic", f"<b>Synclassic {__version__}</b><br>Your Spotify playlists on your iPod."))
+            self, "About Synclassic",
+            f"<b>Synclassic {__version__}</b><br>Your playlists on your iPod.<br><br>"
+            "<small>For personal use with music you have the right to listen to; you're responsible for "
+            "following copyright law and each service's terms. Free software (GPL-3.0-or-later), without "
+            "warranty. Not affiliated with Apple, Spotify, Google / YouTube, Deezer or SoundCloud.<br>"
+            "<a href='https://github.com/kerthmfy/synclassic#legal'>Legal</a></small>"))
         help_menu.addAction(about)
 
     # --- layout -----------------------------------------------------------------------------
