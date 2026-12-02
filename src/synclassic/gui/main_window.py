@@ -484,7 +484,7 @@ class MainWindow(QMainWindow):
         header.setSectionResizeMode(6, QHeaderView.ResizeMode.Fixed)
         header.resizeSection(6, 28)
         header.setSectionResizeMode(7, QHeaderView.ResizeMode.Fixed)
-        header.resizeSection(7, 80)
+        header.resizeSection(7, StarRatingDelegate.WIDTH)
         self.table.headerItem().setToolTip(6, "On your iPod")
         self.table.itemDoubleClicked.connect(lambda *_: self._library_double_clicked())
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -3797,7 +3797,7 @@ class MainWindow(QMainWindow):
         library_columns = saved.value("library_columns_8")  # 8 columns since Rating
         if library_columns is not None:
             self.table.header().restoreState(library_columns)
-        song_columns = saved.value("song_columns")
+        song_columns = saved.value("song_columns_2")  # since the wider Rating column
         if song_columns is not None:
             for table in self._ipod_tables():
                 table.horizontalHeader().restoreState(song_columns)
@@ -3809,7 +3809,7 @@ class MainWindow(QMainWindow):
         if self.log.isVisible():
             saved.setValue("log_height", self.log.height())
         saved.setValue("library_columns_8", self.table.header().saveState())
-        saved.setValue("song_columns", self.ipod_songs.horizontalHeader().saveState())
+        saved.setValue("song_columns_2", self.ipod_songs.horizontalHeader().saveState())
         saved.sync()
 
     def closeEvent(self, event) -> None:

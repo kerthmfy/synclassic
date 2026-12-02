@@ -729,6 +729,7 @@ class StarRatingDelegate(QStyledItemDelegate):
     rated = Signal(object, int)
     STAR = 13  # px per star
     LEFT = 6
+    WIDTH = 84  # the Rating column: five stars and a margin
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -775,17 +776,16 @@ class StarRatingDelegate(QStyledItemDelegate):
         pointing = self.hover is not None and self.hover[0] == QPersistentModelIndex(index)
         if pointing:
             stars = self.stars_at(self.hover[1], option.rect)  # what a click here would give
-        if not stars and not (selected or pointing):
-            return
         dot = option.palette.highlightedText().color() if selected else option.palette.text().color()
-        dot.setAlpha(120)
+        dot.setAlpha(140 if selected or pointing else 70)  # a faint dot where each star can go
         painter.save()
+        painter.setClipRect(option.rect)  # never over the next column, however narrow
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         for n in range(5):
             center = QPointF(option.rect.left() + self.LEFT + n * self.STAR + self.STAR / 2, option.rect.center().y())
             if n < stars:
                 _golden_star(painter, center, 5.6)
-            elif selected or pointing:
+            else:
                 painter.setPen(Qt.PenStyle.NoPen)
                 painter.setBrush(dot)
                 painter.drawEllipse(center, 1.3, 1.3)

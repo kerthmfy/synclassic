@@ -193,7 +193,7 @@ class SongTable(QTableView):
                                        QHeaderView.ResizeMode.Interactive, QHeaderView.ResizeMode.Fixed,
                                        QHeaderView.ResizeMode.Fixed, QHeaderView.ResizeMode.Fixed]):
             header.setSectionResizeMode(column, mode)
-        for column, width in ((1, 52), (2, 160), (3, 160), (4, 110), (5, 48), (6, 70), (7, 128)):
+        for column, width in ((1, 52), (2, 160), (3, 160), (4, 110), (5, 48), (6, StarRatingDelegate.WIDTH), (7, 128)):
             header.resizeSection(column, width)
         self.setStyleSheet("QTableView::item { padding: 0 4px; }")
 

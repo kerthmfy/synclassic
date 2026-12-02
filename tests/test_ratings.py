@@ -86,3 +86,21 @@ def test_rate_songs_on_the_ipod_page(tmp_path, ipod):
     assert itunesdb.songs(read_db(ipod))[0].rating == 100
     manage.edit_songs(ipod, [first.id], {"rating": 0}, make_backup=False)
     assert itunesdb.songs(read_db(ipod))[0].rating == 0
+
+
+def test_the_rating_column_fits_five_stars(tmp_path):
+    import pytest
+
+    pytest.importorskip("PySide6.QtWidgets")
+    from PySide6.QtWidgets import QApplication
+
+    from synclassic.gui.ipod_views import COLUMNS, SongTable
+    from synclassic.gui.widgets import StarRatingDelegate
+
+    app = QApplication.instance() or QApplication([])
+    needed = StarRatingDelegate.LEFT + 5 * StarRatingDelegate.STAR
+    table = SongTable()
+    table.resize(500, 300)  # a narrow window: the rating column keeps its width
+    app.processEvents()
+    assert table.horizontalHeader().sectionSize(COLUMNS.index("Rating")) >= needed
+    table.deleteLater()
