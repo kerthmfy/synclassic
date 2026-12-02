@@ -685,7 +685,7 @@ downloaded from YouTube played with short, loud squeaks now and then, while the 
 clean on the Mac. A listening test settled it: copies with new tags or a new container still
 squeaked, and only a copy re-encoded with Apple's own encoder played clean, every time. It isn't
 known whether every iPod model or firmware does this, but at 256 kbps the re-encoded copy is very
-hear at 256 kbps, so it's on for everyone. It's on by default; turn it off in Settings ("No
+hard to tell apart from the original, so it's on for everyone. It's on by default; turn it off in Settings ("No
 squeaks") or with `synclassic config apple_aac off`. For songs already on the iPod (from
 Synclassic or any other tool), see **Fix Squeaky Songs…** below.
 
