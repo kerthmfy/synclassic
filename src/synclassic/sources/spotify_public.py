@@ -35,11 +35,26 @@ def fetch_embed_entity(ref: SpotifyRef, session: requests.Session | None = None)
         response = http.get(url, headers={"User-Agent": _USER_AGENT, "Accept-Language": "en"}, timeout=30)
     except requests.RequestException as error:
         raise SpotifyPublicError(f"Couldn't reach Spotify: {error}") from error
-    if response.status_code == 404:
-        raise SpotifyPublicError("Spotify says this link doesn't exist (or the playlist is private).")
-    if response.status_code != 200:
+    if response.status_code != 200 and response.status_code != 404:
         raise SpotifyPublicError(f"Spotify returned HTTP {response.status_code} for {url}")
-    return parse_embed_html(response.text)
+    try:
+        if response.status_code == 404:
+            raise NotShared
+        return parse_embed_html(response.text)
+    except NotShared:
+        raise SpotifyPublicError(not_shared_message(ref)) from None
+
+
+class NotShared(Exception):
+    """Spotify's page says "not found": the link is wrong, private, or made just for you."""
+
+
+def not_shared_message(ref: SpotifyRef) -> str:
+    if ref.kind == "playlist" and ref.id.startswith("37i9dQZ"):
+        return ("Spotify doesn't share the playlists it makes just for you (Daily Mix, Discover Weekly, On Repeat…) "
+                "with other apps. In Spotify, select all its songs, then Add to playlist → New playlist, and add "
+                "that playlist's link instead.")
+    return "Spotify says this link doesn't exist, or the playlist is private. Make it public in Spotify and try again."
 
 
 def parse_embed_html(html: str) -> dict:
@@ -48,6 +63,8 @@ def parse_embed_html(html: str) -> dict:
         raise SpotifyPublicError("Spotify's page format changed: no embedded data found.")
     try:
         data = json.loads(match.group(1))
+        if data["props"]["pageProps"].get("status") == 404:  # the page itself says "not found"
+            raise NotShared
         return data["props"]["pageProps"]["state"]["data"]["entity"]
     except (ValueError, KeyError, TypeError) as error:
         raise SpotifyPublicError("Spotify's page format changed: couldn't read the embedded data.") from error

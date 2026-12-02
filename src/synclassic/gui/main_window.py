@@ -3475,12 +3475,13 @@ class MainWindow(QMainWindow):
         inputs, name, download = dialog.inputs, dialog.name, dialog.download_now.isChecked()
         save_to = dialog.save_to.currentData()
         path = self.library_path
+        problems: list[str] = []
 
         def work(task: Task):
             library = Library(path)
             try:
                 client = _spotify_client(task)
-                added = add_inputs(library, inputs, name, client, task.say, self._full_reader())
+                added = add_inputs(library, inputs, name, client, task.say, self._full_reader(), problems)
                 from synclassic import destinations
 
                 if save_to != destinations.default():
@@ -3495,6 +3496,9 @@ class MainWindow(QMainWindow):
                 library.close()
 
         def done(ids):
+            if problems:  # said in the window, not only in the activity log
+                QMessageBox.warning(self, "Couldn't Add the Playlist" if len(problems) == 1 else "Couldn't Add Some Playlists",
+                                    "\n\n".join(problems))
             if ids:
                 self.current_key = ids[0]
                 if download:

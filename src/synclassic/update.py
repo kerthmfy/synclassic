@@ -92,14 +92,18 @@ def add_inputs(
     client: SpotifyClient | None,
     say: Say,
     full_reader: FullReader | None = None,
+    problems: list[str] | None = None,
 ) -> list[LibraryPlaylist]:
-    """Add playlists from links/files/"liked". Already-added sources are returned as they are."""
+    """Add playlists from links/files/"liked". Already-added sources are returned as they are.
+    `problems` gets the reason for each one that couldn't be added."""
     added: list[LibraryPlaylist] = []
+    problems = problems if problems is not None else []
     for text in inputs:
         try:
             specs = specs_from_input(text)
         except SourceError as error:
             say(f"Skipped '{text}': {error}")
+            problems.append(str(error))
             continue
         for spec in specs:
             existing = library.playlist_by_spec(spec)
@@ -111,6 +115,7 @@ def add_inputs(
                 source = read_source(spec, client, full_reader)
             except SourceError as error:
                 say(f"Couldn't read {spec.describe()}: {error}")
+                problems.append(str(error))
                 continue
             wanted = name if (name and len(inputs) == 1 and len(specs) == 1) else source.name
             playlist = library.add_playlist(wanted, spec)

@@ -156,3 +156,62 @@ def test_specs_from_input_errors(tmp_path):
 def test_liked_songs_needs_login():
     with pytest.raises(SourceError, match="login"):
         read_source(SourceSpec("liked", "liked"), None)
+
+
+def test_a_playlist_spotify_wont_share_says_why():
+    """Spotify's embed answers 200 with a "not found" page for mixes made for you (Daily Mix,
+    Discover Weekly…) and for private playlists. Say so, instead of "the page format changed"."""
+    import json
+
+    import pytest
+
+    from synclassic.sources.spotify_links import SpotifyRef
+    from synclassic.sources.spotify_public import SpotifyPublicError, read_public
+
+    page = ('<script id="__NEXT_DATA__" type="application/json">'
+            + json.dumps({"props": {"pageProps": {"status": 404, "title": "Page not found"}}}) + "</script>")
+
+    class Session:
+        def get(self, url, **kwargs):
+            return type("Response", (), {"status_code": 200, "text": page})()
+
+    with pytest.raises(SpotifyPublicError, match="makes just for you"):
+        read_public(SpotifyRef("playlist", "37i9dQZEVXgMCrxbnIXNNf"), Session())
+    with pytest.raises(SpotifyPublicError, match="private"):
+        read_public(SpotifyRef("playlist", "5repxvQyFT9bWb4jcvYHCz"), Session())
+
+
+def test_the_window_says_why_a_playlist_wasnt_added(monkeypatch):
+    import pytest
+
+    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+    from synclassic import update
+    from synclassic.gui import add_dialog
+    from synclassic.gui.main_window import MainWindow
+    from synclassic.sources import SourceError
+    from tests.test_gui import wait_until
+
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+    def refuse(spec, client, full_reader=None):
+        raise SourceError("Spotify doesn't share the playlists it makes just for you.")
+
+    monkeypatch.setattr(update, "read_source", refuse)
+    shown = []
+    monkeypatch.setattr(QtWidgets.QMessageBox, "warning", staticmethod(lambda parent, title, text, *a: shown.append((title, text))))
+
+    def pick(dialog):
+        dialog.tabs.setCurrentIndex(0)
+        dialog.link.setText("https://open.spotify.com/playlist/37i9dQZEVXgMCrxbnIXNNf")
+        dialog.download_now.setChecked(False)
+        dialog._accept()
+        return dialog.result()
+
+    monkeypatch.setattr(add_dialog.AddDialog, "exec", pick)
+    window = MainWindow()
+    window.add_playlists()
+    assert wait_until(app, lambda: window.job is None)
+    app.processEvents()
+    assert shown == [("Couldn't Add the Playlist", "Spotify doesn't share the playlists it makes just for you.")]
+    assert window.library.playlists() == []
+    window.close()
