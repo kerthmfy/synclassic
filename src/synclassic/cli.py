@@ -165,7 +165,7 @@ def cmd_add(args) -> int:
             if (item["owner_id"] == my_id or item["collaborative"]) and item["url"]:
                 inputs.append(item["url"])
     if not inputs:
-        say("Give a Spotify link, 'liked', an .m3u8 file or a .csv file. Example:")
+        say("Give a Spotify, Deezer, YouTube Music or SoundCloud link, 'liked', an .m3u8 file or a .csv file. Example:")
         say("  synclassic add https://open.spotify.com/playlist/...")
         return 1
     playlists = add_sources(library, inputs, args.name)
@@ -1052,8 +1052,10 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("spotify-playlists", help="list the playlists in your Spotify account")
     p.set_defaults(func=cmd_spotify_playlists)
 
-    p = sub.add_parser("add", help="add playlists: Spotify links, 'liked', .m3u8 or .csv files")
-    p.add_argument("sources", nargs="*", help="Spotify playlist/album/track link, 'liked', or a file path")
+    p = sub.add_parser("add", help="add playlists: Spotify, Deezer, YouTube Music or SoundCloud links, 'liked', "
+                                   ".m3u8 or .csv files")
+    p.add_argument("sources", nargs="*", help="playlist/album/song link (Spotify, Deezer, YouTube Music, "
+                                              "SoundCloud), 'liked', or a file path")
     p.add_argument("--name", help="give the playlist your own name")
     p.add_argument("--all-mine", action="store_true", help="add Liked Songs and every playlist you own")
     p.add_argument("--no-download", action="store_true", help="only add; download later with 'update'")

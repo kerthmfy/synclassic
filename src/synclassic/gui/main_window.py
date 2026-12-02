@@ -1094,8 +1094,8 @@ class MainWindow(QMainWindow):
     def _why_not_editable(self, playlist) -> str:
         if playlist.smart:
             return f"“{playlist.name}” is a smart playlist: its songs come from its rules."
-        return (f"“{playlist.name}” is kept in sync from Spotify by Synclassic, so changes here would be replaced "
-                "at the next sync. Change it in Spotify, or remove it from Synclassic's PLAYLISTS.")
+        return (f"“{playlist.name}” is kept in sync by Synclassic, so changes here would be replaced at the next "
+                "sync. Change it where it comes from (Spotify, Deezer…), or remove it from Synclassic's PLAYLISTS.")
 
     def _ipod_edit(self, text: str, action, select=None, done_message: str = "") -> None:
         """Run a change to the iPod in the background, then reload what's on it."""
@@ -1219,7 +1219,7 @@ class MainWindow(QMainWindow):
             rename.setEnabled(editable)
             delete.setEnabled(editable or playlist.synclassic)  # smart playlists: neither
             if not editable:
-                note = menu.addAction("Smart playlist (read-only)" if playlist.smart else "Synced from Spotify by Synclassic")
+                note = menu.addAction("Smart playlist (read-only)" if playlist.smart else "Synced by Synclassic")
                 note.setEnabled(False)
             menu.addSeparator()
             export = menu.addAction("Export as .m3u8…")
@@ -1253,7 +1253,7 @@ class MainWindow(QMainWindow):
             keys = {k for k, v in ipod_sync.load_state(self.ipod)["playlists"].items() if int(v["id"], 16) == playlist.id}
             library_playlist = next((p for p in self.library.playlists() if ipod_sync.playlist_key(p) in keys), None)
         if library_playlist is not None:
-            question = (f"“{playlist.name}” is synced from Spotify by Synclassic. Remove it from Synclassic and delete "
+            question = (f"“{playlist.name}” is synced by Synclassic. Remove it from Synclassic and delete "
                         "it from your iPod? (Otherwise the next sync would put it back.) Its songs stay on your Mac; "
                         "songs only Synclassic needed for it are removed from the iPod at the next sync.")
         else:
@@ -1951,7 +1951,7 @@ class MainWindow(QMainWindow):
         if linked is not None:
             box = QMessageBox(QMessageBox.Icon.Question, "Change the Order",
                               f"“{linked.name}” is synced by Synclassic. Keep this order from now on?", parent=self)
-            box.setInformativeText("Keep My Order: the next sync keeps it (new songs from Spotify go at the end).\n"
+            box.setInformativeText("Keep My Order: the next sync keeps it (new songs in the playlist go at the end).\n"
                                    "Just on the iPod: the next sync puts back the playlist's own order.")
             keep_button = box.addButton("Keep My Order", QMessageBox.ButtonRole.AcceptRole)
             once_button = box.addButton("Just on the iPod", QMessageBox.ButtonRole.ActionRole)
@@ -3037,7 +3037,7 @@ class MainWindow(QMainWindow):
                        ("File", item.file_path or "none on this Mac"),
                        ("From", item.track.spotify_id and f"Spotify ({item.track.spotify_id})" or "your file or playlist")]
         dialog = InfoDialog(songs, self, summary_rows=summary,
-                            note="Your changes stay when the playlist is updated from Spotify, and go on the iPod at "
+                            note="Your changes stay when the playlist is updated, and go on the iPod at "
                                  "the next sync. Files that are yours (music folders) aren't changed.")
         if dialog.exec() != InfoDialog.DialogCode.Accepted:
             return

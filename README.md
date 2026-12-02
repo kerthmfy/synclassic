@@ -8,7 +8,8 @@ An all in one music management tool for your iPod!
 
 ## How it works
 
-It reads your playlists (Spotify links, your Spotify account, `.m3u8` files, CSV exports or folders of your own music),
+It reads your playlists (Spotify, Deezer, YouTube Music and SoundCloud links, your Spotify account, `.m3u8` files,
+CSV exports, folders of your own music, or songs you already have),
 finds each song on YouTube Music, downloads it as a tagged **M4A** (or MP3) file with full-size
 album art and lyrics, and syncs it all to your iPod. Run it again and it only downloads and
 copies what's new.
@@ -131,8 +132,8 @@ with the commands above.)
 
 ## Your first sync
 
-1. **Add a playlist:** click **＋ Add** and paste a Spotify link, tick playlists from your Spotify
-   account, or import an `.m3u8` / `.csv` file.
+1. **Add a playlist:** click **＋ Add** and paste a Spotify, Deezer, YouTube Music or SoundCloud
+   link, tick playlists from your Spotify account, or import an `.m3u8` / `.csv` file.
 2. **Update:** click **⟳ Update**. Synclassic finds each song and downloads it, with its cover
    and lyrics. Songs it couldn't find, or isn't sure about, show under **Needs attention**.
 3. **Sync:** plug in your iPod and click **Update & Sync**. If the sync only adds songs and
@@ -144,10 +145,16 @@ changes nothing, and confirms that Synclassic can safely write your iPod's datab
 
 ## Using the app
 
-- **＋ Add playlists**: paste a Spotify link, tick playlists from your Spotify account
-  (including Liked Songs), or import an `.m3u8` / `.csv` file.
-- **Update & Sync** (top right, or on the iPod page): checks Spotify, downloads what's new,
-  then syncs your iPod. If the sync only adds songs and playlists it goes straight through;
+- **＋ Add playlists**: paste a Spotify, Deezer, YouTube Music or SoundCloud link, tick
+  playlists from your Spotify account (including Liked Songs), or import an `.m3u8` / `.csv` file.
+- **Add Songs from Your Mac** (File menu, ⌘O, or drag files or folders from Finder onto the song
+  list): songs you already have, on this Mac or an external drive, into a playlist you pick or a
+  new one. They stay where they are (nothing is copied or changed). Songs Synclassic already has
+  are marked first, so nothing ends up twice or gets downloaded from YouTube as well.
+- **Update & Sync** (top right): asks what to do. **Sync iPod Now** puts what's already
+  downloaded on the iPod; **Update & Sync "playlist"** checks just the open playlist and syncs it;
+  **Update & Sync Everything** (⇧⌘U) checks every playlist, downloads what's new, then syncs your
+  iPod. If the sync only adds songs and playlists it goes straight through;
   removals and playlist take-overs are shown first for you to confirm.
 - **⟳ Update**: checks every playlist for changes and downloads what's new. **■ Stop**
   pauses after the current song; updating again continues where it left off.
@@ -171,6 +178,7 @@ Any of these work. In Terminal you can mix them in one command:
 
 ```bash
 synclassic add https://open.spotify.com/playlist/XXXXXXXXXXXXXXXXXXXXXX
+synclassic add https://www.deezer.com/playlist/XXXXXXXXXX
 synclassic add liked
 synclassic add "~/Downloads/Road Trip.m3u8" ~/Downloads/export.csv
 ```
@@ -178,6 +186,9 @@ synclassic add "~/Downloads/Road Trip.m3u8" ~/Downloads/export.csv
 | Input | Login needed? | Notes |
 | --- | --- | --- |
 | Spotify playlist / album / track link | No | Playlists over 100 songs are read in full by the full-playlist reader (below). |
+| Deezer playlist / album / track link | No | Read with Deezer's official public API, any length. The playlist must be public. |
+| YouTube Music or YouTube playlist / album / video link | No | Read with yt-dlp. Public or unlisted playlists. |
+| SoundCloud playlist (set) / track link | No | Read with yt-dlp. Public sets; songs only offered as 30-second previews are still found on YouTube Music. |
 | `liked` (your Liked Songs) | Yes | |
 | Your own playlists, any length | Yes | `synclassic add --all-mine` adds Liked Songs plus every playlist you own. |
 | `.m3u8` / `.m3u` file | No | Songs that already exist on your Mac are used as-is; others are downloaded. |
@@ -187,12 +198,38 @@ synclassic add "~/Downloads/Road Trip.m3u8" ~/Downloads/export.csv
 **Your own music.** Your own files (from a folder or a playlist file) are never changed:
 Synclassic reads their details and syncs them as they are. Files the iPod can't play, like FLAC,
 are converted on their way to the iPod (see [Choose what goes on each iPod](#choose-what-goes-on-each-ipod)).
-In the app: **+** → **File or Folder** → **Choose Folder…**.
+In the app: **+** → **File or Folder** → **Choose Folder…** for a whole folder as a playlist, or
+**Choose File…** / File → **Add Songs from Your Mac** for single songs into a playlist you pick.
+If an external drive isn't connected, its songs stay in your playlists and on the iPod until it's back.
+
+For a Deezer, YouTube Music or SoundCloud link, the songs are found on YouTube Music and
+downloaded the same way as songs from a Spotify playlist.
+
+### Other music services
+
+Only services that can be read **without scraping their website** are included, so they keep
+working when a site changes its look:
+
+| Service | Included? | Why |
+| --- | --- | --- |
+| Spotify, Deezer | Yes | Official APIs. |
+| YouTube Music, SoundCloud | Yes | Read with yt-dlp, which Synclassic already uses for downloads and which is kept up to date. |
+| Apple Music | No | Its API needs a paid Apple Developer membership ($99/year) and a secret key that would have to ship inside the app; the only other way is scraping its web pages, which breaks whenever Apple changes them. |
+| Tidal | No | Its API needs each user to register a developer app first (like Spotify's login), which is a lot to ask just to read a playlist. |
+| Amazon Music, Pandora, others | No | No public API for playlists: scraping only. |
+
+**Any service still works through a CSV file:** export the playlist with a free tool like
+[TuneMyMusic](https://www.tunemymusic.com) or [Soundiiz](https://soundiiz.com) (choose "File" /
+CSV as the destination), then **+** → **File or Folder** → **Choose File…** in Synclassic.
 
 **Your own changes to playlists and songs.** Right-click songs in a playlist:
 
 - **Add to Playlist** / **Move to Playlist** / **Remove from "…"**: songs you add stay when the
   playlist is updated from Spotify, and songs you take out stay out.
+- **Change the order**: drag songs up or down, or **Move to Top** / **Move to Bottom**. Your order
+  stays when the playlist is updated (new songs go at the end) and goes on the iPod at the next
+  sync. **Back to the Original Order** undoes it. Dragging songs in a synced playlist on the iPod
+  page asks whether to keep the order from now on, or only on the iPod until the next sync.
 - **New Playlist from Selection…** (or File → **New Playlist**, ⌘N): a playlist of your own,
   which Update leaves exactly as you make it.
 - **Get Info…** (⌘I): change the title, artist, album, album artist, genre, year, track or disc

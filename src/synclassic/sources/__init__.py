@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from synclassic.models import SourcePlaylist
-from synclassic.sources import spotify_page, spotify_public
+from synclassic.sources import spotify_page, spotify_public, streaming
 from synclassic.sources.csv_import import parse_csv
 from synclassic.sources.m3u import parse_m3u
 from synclassic.sources.spotify_api import SpotifyApiError, SpotifyClient
@@ -28,8 +28,9 @@ FullReader = Callable[[SpotifyRef, "int | None", str], "SourcePlaylist | None"]
 
 @dataclass(frozen=True)
 class SourceSpec:
-    kind: str  # "spotify", "liked", "m3u", "csv", "folder", or "store-album" / "store-songs" (Find Music)
-    ref: str  # Spotify URL, or an absolute file or folder path
+    kind: str  # "spotify", "liked", "deezer", "youtube", "soundcloud", "m3u", "csv", "folder", or
+    #            "store-album" / "store-songs" (Find Music)
+    ref: str  # Spotify (or Deezer, YouTube, SoundCloud) link, or an absolute file or folder path
     selector: str = ""  # CSV only: which playlist inside the file
 
     def describe(self) -> str:
@@ -44,6 +45,8 @@ class SourceSpec:
             return "Songs you got in Find Music"
         if self.kind == "spotify":
             return self.ref
+        if self.kind in streaming.KINDS:
+            return f"{streaming.NAMES[self.kind]}: {self.ref}"
         if self.kind == "folder":
             return f"Your music folder: {self.ref}"
         if self.kind == "mine":
@@ -61,7 +64,13 @@ def specs_from_input(text: str) -> list[SourceSpec]:
     if text.startswith(("http://", "https://")):
         if "spotify.link" in text or "spotify.app.link" in text:
             raise SourceError("Short spotify.link links aren't supported yet. Use 'Copy link' in Spotify's Share menu.")
-        raise SourceError(f"Not a Spotify playlist, album or track link: {text}")
+        try:
+            found = streaming.parse_link(text)
+        except streaming.StreamingError as error:
+            raise SourceError(str(error)) from error
+        if found:
+            return [SourceSpec(*found)]
+        raise SourceError(f"Not a playlist, album or song link from Spotify, Deezer, YouTube Music or SoundCloud: {text}")
     path = pathlib.Path(text).expanduser()
     if path.is_dir():
         return [SourceSpec("folder", str(path.resolve()))]
@@ -106,6 +115,11 @@ def read_source(spec: SourceSpec, client: SpotifyClient | None, full_reader: Ful
             try:
                 return store.read_album(spec.ref, load_settings().store_country)
             except store.StoreError as error:
+                raise SourceError(str(error)) from error
+        if spec.kind in streaming.KINDS:
+            try:
+                return streaming.read(spec.kind, spec.ref)
+            except streaming.StreamingError as error:
                 raise SourceError(str(error)) from error
         if spec.kind == "mine":  # made in Synclassic: its songs are the ones you put in it
             return SourcePlaylist(name="", tracks=[])

@@ -1,4 +1,4 @@
-"""Add playlists: a Spotify link, your Spotify account, or an .m3u8/.csv file."""
+"""Add playlists: a link (Spotify, Deezer, YouTube Music, SoundCloud), your Spotify account, or a file."""
 
 from __future__ import annotations
 
@@ -75,23 +75,25 @@ class AddDialog(QDialog):
         # --- link ---
         link_tab = QWidget()
         link_layout = QVBoxLayout(link_tab)
-        link_layout.addWidget(QLabel("Paste a Spotify playlist, album or song link:"))
+        link_layout.addWidget(QLabel("Paste a playlist, album or song link from Spotify, Deezer, YouTube Music or "
+                                     "SoundCloud:"))
         self.link = QLineEdit()
         self.link.setPlaceholderText("https://open.spotify.com/playlist/…")
         self.link.textChanged.connect(self._update_ok)
         link_layout.addWidget(self.link)
         hint = QLabel(
-            "In Spotify: ••• → Share → Copy link. Without logging in, Spotify shares the first 100 songs "
-            "of a playlist; log in (Settings) to read all songs of playlists you own."
+            "In each app: Share → Copy link. Without logging in, Spotify shares the first 100 songs "
+            "of a playlist; log in (Settings) to read all songs of playlists you own. Deezer, YouTube Music "
+            "and SoundCloud playlists need to be public (or unlisted). Other services: see the README."
         )
         hint.setWordWrap(True)
         hint.setStyleSheet("color: palette(placeholder-text);")
         link_layout.addWidget(hint)
         self.link_name = QLineEdit()
-        self.link_name.setPlaceholderText("Name on your iPod (optional, defaults to the Spotify name)")
+        self.link_name.setPlaceholderText("Name on your iPod (optional, defaults to the playlist's own name)")
         link_layout.addWidget(self.link_name)
         link_layout.addStretch(1)
-        self.tabs.addTab(link_tab, "Spotify link")
+        self.tabs.addTab(link_tab, "Link")
 
         # --- my spotify ---
         mine_tab = QWidget()
@@ -166,7 +168,9 @@ class AddDialog(QDialog):
         self.tabs.currentChanged.connect(self._update_ok)
 
         clipboard = QGuiApplication.clipboard().text().strip()
-        if parse_spotify_ref(clipboard):
+        from synclassic.sources import streaming
+
+        if parse_spotify_ref(clipboard) or streaming.parse_link(clipboard, resolve=lambda url: url):  # no network
             self.link.setText(clipboard)
         self._update_ok()
         run_in_background(self, load_my_spotify, self._show_mine, lambda error: self._show_mine_error(error))
