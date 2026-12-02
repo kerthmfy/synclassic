@@ -290,8 +290,7 @@ class MainWindow(QMainWindow):
         about.triggered.connect(lambda: QMessageBox.about(
             self, "About Synclassic",
             f"<b>Synclassic {__version__}</b><br>Your playlists on your iPod.<br><br>"
-            "Made with &lt;3 by kerthmfy<br>"
-            "<a href='https://kerthmfy.github.io/thegoat/'>kerthmfy.github.io/thegoat</a>"))
+            "Made with &lt;3 by <a href='https://kerthmfy.github.io/thegoat/'>kerthmfy</a>"))
         help_menu.addAction(about)
 
     # --- layout -----------------------------------------------------------------------------
