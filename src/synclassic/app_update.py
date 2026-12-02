@@ -2,7 +2,7 @@
 
 New versions are published as GitHub releases of kerthmfy/synclassic (a version tag such as
 v0.3.0 builds the .dmg and makes the release; see .github/workflows/mac-app.yml). Synclassic
-only reads the latest release's version, notes and download link; it never installs anything by
+only reads the newest release's version, notes and download link; it never installs anything by
 itself: the .dmg opens in your browser to download, or (running from the source folder) it says
 to git pull.
 """
@@ -21,7 +21,7 @@ from synclassic import __version__
 from synclassic.config import app_dir
 
 REPOSITORY = "kerthmfy/synclassic"
-LATEST = f"https://api.github.com/repos/{REPOSITORY}/releases/latest"
+RELEASES = f"https://api.github.com/repos/{REPOSITORY}/releases?per_page=30"
 RELEASES_PAGE = f"https://github.com/{REPOSITORY}/releases"
 CHECK_EVERY_S = 24 * 3600
 
@@ -57,20 +57,22 @@ def is_newer(candidate: str, current: str = __version__) -> bool:
 
 
 def latest(get=None) -> Release | None:
-    """The newest release, or None when there are none yet. Network problems raise UpdateError."""
+    """The newest release (by version number; betas count, since Synclassic is in beta), or None when
+    there are none yet. Network problems raise UpdateError."""
     get = get or (lambda url: requests.get(url, timeout=15, headers={"Accept": "application/vnd.github+json",
                                                                        "User-Agent": f"Synclassic/{__version__}"}))
     try:
-        response = get(LATEST)
+        response = get(RELEASES)
     except requests.RequestException as error:
         raise UpdateError(f"Couldn't reach GitHub: {error}") from error
     if response.status_code == 404:
         return None
     if response.status_code != 200:
         raise UpdateError(f"GitHub answered HTTP {response.status_code}; try again later.")
-    data = response.json()
-    if data.get("draft") or data.get("prerelease"):
+    releases = [r for r in response.json() or [] if isinstance(r, dict) and not r.get("draft") and r.get("tag_name")]
+    if not releases:
         return None
+    data = max(releases, key=lambda r: (parse_version(r["tag_name"]), not is_beta(r["tag_name"])))
     dmg = next((a.get("browser_download_url") for a in data.get("assets") or []
                 if str(a.get("name", "")).lower().endswith(".dmg")), None)
     page = data.get("html_url") or RELEASES_PAGE

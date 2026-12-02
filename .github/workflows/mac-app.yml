@@ -2,8 +2,7 @@ name: Mac app
 
 # Builds Synclassic.app and a .dmg on GitHub's Macs: by hand (Actions → Mac app → Run workflow),
 # or for every version tag (git tag v0.2.0 && git push --tags), which also makes a release with
-# it; the app's "Check for Updates" finds that release. A beta: set the version to 0.2.8b1 and tag
-# v0.2.8-beta.1 (a pre-release that only people who go looking for it download).
+# it; the app's "Check for Updates" finds that release.
 #
 # ffmpeg and deno go inside the app. Signing and notarizing happen only when these repository
 # secrets exist (Settings → Secrets and variables → Actions); without them the app is ad-hoc signed:
@@ -62,6 +61,6 @@ jobs:
         with:
           files: dist/*.dmg
           generate_release_notes: true
-          # A tag with a dash (v0.2.8-beta.1) is a beta: marked "Pre-release" on GitHub, so it's
-          # not the "latest" release, the website's Download button and Check for Updates skip it.
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          # Synclassic is in beta: every release is marked "Pre-release" for now. Check for Updates
+          # and the website go by the release list, so they still find it.
+          prerelease: true

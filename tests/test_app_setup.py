@@ -64,19 +64,24 @@ def test_versions_compare_like_numbers():
 
 
 def test_latest_release_and_the_daily_check(monkeypatch):
-    release = app_update.latest(lambda url: response(200, RELEASE))
+    older = {**RELEASE, "tag_name": "v9.0.0", "prerelease": True}
+    draft = {**RELEASE, "tag_name": "v10.0.0", "draft": True}
+    beta = {**RELEASE, "tag_name": "v9.1.0-beta.2", "prerelease": True}
+    releases = [draft, older, {**RELEASE, "prerelease": True}, beta]  # every release is a beta for now
+    release = app_update.latest(lambda url: response(200, releases))
     assert release.version == "9.1.0" and release.download.endswith(".dmg") and release.notes == "New things"
-    assert app_update.latest(lambda url: response(404)) is None  # no releases yet
+    assert app_update.latest(lambda url: response(200, [])) is None  # no releases yet
+    assert app_update.latest(lambda url: response(200, [draft])) is None
     with pytest.raises(app_update.UpdateError):
         app_update.latest(lambda url: response(500))
 
     assert app_update.due(now=1_000_000)
-    assert app_update.check_now(lambda url: response(200, RELEASE), now=1_000_000).version == "9.1.0"
+    assert app_update.check_now(lambda url: response(200, releases), now=1_000_000).version == "9.1.0"
     assert not app_update.due(now=1_000_000 + 3600) and app_update.due(now=1_000_000 + 25 * 3600)
     app_update.skip("9.1.0")
-    assert app_update.check_now(lambda url: response(200, RELEASE)) is None  # you skipped this one
+    assert app_update.check_now(lambda url: response(200, releases)) is None  # you skipped this one
     old = {**RELEASE, "tag_name": "v0.0.1"}
-    assert app_update.check_now(lambda url: response(200, old)) is None
+    assert app_update.check_now(lambda url: response(200, [old])) is None
     assert "git pull" in app_update.how_to_get(release)
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     assert "drag it to Applications" in app_update.how_to_get(release)
