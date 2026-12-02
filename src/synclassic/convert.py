@@ -27,8 +27,12 @@ from dataclasses import dataclass
 
 # What Apple's iPod firmware plays (by file extension).
 APPLE_PLAYABLE = {".m4a", ".mp3", ".wav", ".aif", ".aiff", ".m4b", ".aac"}
-LOSSLESS = {".flac", ".wav", ".aif", ".aiff", ".ape", ".wv", ".alac", ".caf", ".tta"}
-AUDIO = APPLE_PLAYABLE | LOSSLESS | {".ogg", ".oga", ".opus", ".wma", ".mpc", ".webm", ".mka"}
+LOSSLESS = {".flac", ".wav", ".aif", ".aiff", ".aifc", ".ape", ".wv", ".alac", ".caf", ".tta", ".w64", ".tak",
+            ".shn", ".dsf", ".dff"}
+# Everything else ffmpeg reads is converted for the iPod on the way.
+AUDIO = APPLE_PLAYABLE | LOSSLESS | {".ogg", ".oga", ".opus", ".wma", ".mpc", ".webm", ".mka", ".mp2", ".ac3",
+                                     ".amr", ".au", ".spx", ".m4r"}
+PCM = {".wav", ".aif", ".aiff"}  # the iPod plays these only up to 48 kHz and 16-bit
 LOSSLESS_KBPS = 700  # a typical CD-quality lossless file; anything above this is lossless
 
 
@@ -89,11 +93,22 @@ def target_for(path: pathlib.Path, duration_ms: int | None, bitrate: int = 0, lo
             return Target("aac", bitrate)
     if youtube and apple and extension == ".m4a" and apple_encoder():
         return Target("aac", min(YOUTUBE_AAC_KBPS, bitrate or YOUTUBE_AAC_KBPS))  # never above the chosen size
-    if playable:
+    if playable and not (apple and extension in PCM and _hi_res(path)):
         return None
     if extension in LOSSLESS or file_kbps(path, duration_ms) >= LOSSLESS_KBPS:
         return Target("alac") if lossless_to == "alac" else Target("aac", 256)
     return Target("aac", 256)
+
+
+def _hi_res(path: pathlib.Path) -> bool:
+    """A WAV or AIFF above what the iPod plays (more than 48 kHz, or more than 16-bit)."""
+    try:
+        from mutagen import File as MutagenFile
+
+        info = MutagenFile(path).info  # type: ignore[union-attr]
+    except Exception:
+        return False
+    return (getattr(info, "sample_rate", 0) or 0) > 48000 or (getattr(info, "bits_per_sample", 0) or 0) > 16
 
 
 def estimated_size(path: pathlib.Path, duration_ms: int | None, target: Target | None) -> int:

@@ -131,3 +131,52 @@ def test_dropping_songs_on_the_window_adds_them_to_a_new_playlist(tmp_path, monk
     assert window.current_key == playlist.id
     app.processEvents()
     window.close()
+
+
+def test_hi_res_wav_is_converted_and_more_formats_are_taken(tmp_path):
+    import subprocess
+
+    from synclassic import convert
+
+    def wav(name, rate, codec):
+        path = tmp_path / name
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=duration=1", "-ar", str(rate),
+                        "-c:a", codec, str(path)], check=True)
+        return path
+
+    assert convert.target_for(wav("cd.wav", 44100, "pcm_s16le"), 1000) is None  # plays as it is
+    assert convert.target_for(wav("hires.wav", 96000, "pcm_s24le"), 1000) == convert.Target("alac")
+    assert convert.target_for(wav("deep.wav", 44100, "pcm_s24le"), 1000) == convert.Target("alac")
+    assert convert.target_for(wav("deep.wav", 44100, "pcm_s24le"), 1000, apple=False) is None  # Rockbox plays it
+    for name in ("a.dsf", "b.aifc", "c.tak", "d.mp2"):
+        (tmp_path / name).write_bytes(b"x")
+    assert {p.name for p in own_songs.music_files([tmp_path])} >= {"a.dsf", "b.aifc", "c.tak", "d.mp2"}
+
+
+def test_music_files_chosen_in_add_playlists_go_to_add_songs(tmp_path, monkeypatch):
+    import pytest
+
+    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+    from synclassic.gui import add_dialog
+    from synclassic.gui.main_window import MainWindow
+
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    song_file = flac(tmp_path / "Drive" / "a.flac", "Opening", "Band", "Album", 1)
+    window = MainWindow()
+    handed = []
+    monkeypatch.setattr(window, "add_own_songs", lambda paths: handed.append(paths))
+
+    def pick(dialog):
+        dialog.tabs.setCurrentIndex(2)
+        monkeypatch.setattr(QtWidgets.QFileDialog, "getOpenFileNames", lambda *a, **k: ([str(song_file)], ""))
+        dialog._choose_file()
+        assert dialog.buttons.button(QtWidgets.QDialogButtonBox.StandardButton.Ok).isEnabled()
+        dialog._accept()
+        return QtWidgets.QDialog.DialogCode.Accepted
+
+    monkeypatch.setattr(add_dialog.AddDialog, "exec", pick)
+    window.add_playlists()
+    assert handed == [[str(song_file)]]
+    assert window.library.playlists() == []  # no playlist made of the files themselves
+    app.processEvents()
+    window.close()

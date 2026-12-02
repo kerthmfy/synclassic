@@ -3415,6 +3415,9 @@ class MainWindow(QMainWindow):
         dialog = AddDialog(self, open_settings=self.open_settings)
         if dialog.exec() != AddDialog.DialogCode.Accepted:
             return
+        if dialog.song_files:  # music files: into a playlist you pick, not a playlist of their own
+            self.add_own_songs(dialog.song_files)
+            return
         inputs, name, download = dialog.inputs, dialog.name, dialog.download_now.isChecked()
         save_to = dialog.save_to.currentData()
         path = self.library_path

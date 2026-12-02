@@ -65,6 +65,7 @@ class AddDialog(QDialog):
         self.inputs: list[str] = []
         self.name: str | None = None
         self.file_path = ""
+        self.song_files: list[str] = []  # music files chosen: they go to Add Songs instead
         self.open_settings = open_settings
         layout = QVBoxLayout(self)
 
@@ -119,7 +120,7 @@ class AddDialog(QDialog):
         # --- file ---
         file_tab = QWidget()
         file_layout = QVBoxLayout(file_tab)
-        file_layout.addWidget(QLabel("Import a playlist file, or add a folder of your own music:"))
+        file_layout.addWidget(QLabel("Import a playlist file, add songs you have, or add a folder of your own music:"))
         file_row = QHBoxLayout()
         self.file_label = QLabel("Nothing chosen")
         self.file_label.setWordWrap(True)
@@ -134,6 +135,8 @@ class AddDialog(QDialog):
         file_hint = QLabel(
             "• .m3u8 / .m3u: songs that are already on your Mac are used as they are; the rest are downloaded.\n"
             "• .csv from Exportify or TuneMyMusic: a file with several playlists adds each of them.\n"
+            "• Music files (FLAC, MP3, WAV, ALAC, DSD and more): you pick which playlist they go in next. "
+            "They stay where they are.\n"
             "• A folder: all the music in it (subfolders too) as one playlist, FLAC included. Nothing is "
             "downloaded and your files aren't changed; new files in it are picked up at each Update."
         )
@@ -219,16 +222,31 @@ class AddDialog(QDialog):
     # --- file ---
 
     def _choose_file(self) -> None:
-        path, _ = QFileDialog.getOpenFileName(self, "Choose a playlist file", "", "Playlists (*.m3u8 *.m3u *.csv *.tsv)")
-        if path:
-            self.file_path = path
-            self.file_label.setText(path)
+        import pathlib
+
+        from synclassic.convert import AUDIO
+
+        lists = "*.m3u8 *.m3u *.csv *.tsv"
+        music = " ".join(f"*{ext}" for ext in sorted(AUDIO))
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "Choose a playlist file or music files", "",
+            f"Playlists and music ({lists} {music});;Playlists ({lists});;Music ({music})")
+        if not paths:
+            return
+        songs = [p for p in paths if pathlib.Path(p).suffix.lower() in AUDIO]
+        if songs:
+            self.song_files, self.file_path = songs, ""
+            self.file_label.setText(f"{len(songs)} song{'s' if len(songs) != 1 else ''}: "
+                                    "next, choose the playlist they go in")
+        else:
+            self.song_files, self.file_path = [], paths[0]
+            self.file_label.setText(paths[0])
         self._update_ok()
 
     def _choose_folder(self) -> None:
         path = QFileDialog.getExistingDirectory(self, "Choose a folder with your music")
         if path:
-            self.file_path = path
+            self.file_path, self.song_files = path, []
             self.file_label.setText(path)
         self._update_ok()
 
@@ -243,14 +261,20 @@ class AddDialog(QDialog):
             return self._checked_mine()
         return [self.file_path] if self.file_path else []
 
+    def _songs_chosen(self) -> bool:
+        return self.tabs.currentIndex() == 2 and bool(self.song_files)
+
     def _update_ok(self, *_) -> None:
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(bool(self._current_inputs()))
+        ok = bool(self._current_inputs()) or self._songs_chosen()
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(ok)
 
     def _accept(self) -> None:
         self.inputs = self._current_inputs()
         if self.tabs.currentIndex() == 0:
             self.name = self.link_name.text().strip() or None
-        if self.inputs:
+        if not self._songs_chosen():
+            self.song_files = []
+        if self.inputs or self.song_files:
             self.accept()
 
     def done(self, result: int) -> None:
