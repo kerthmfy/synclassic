@@ -704,6 +704,56 @@ class StatusPillDelegate(QStyledItemDelegate):
         return QSize(size.width() + 24, max(size.height(), 19))
 
 
+STARS_ROLE = Qt.ItemDataRole.UserRole + 20  # a song's rating, 0-5 stars
+
+
+class StarRatingDelegate(QStyledItemDelegate):
+    """The Rating column, like iTunes: filled stars, faint dots on the selected row, and a click sets
+    the rating (on the first star's left edge, or the same star again: no rating). Emits
+    `rated(index, stars)`; the list's owner saves it."""
+
+    rated = Signal(object, int)
+    STAR = 12  # px per star
+    LEFT = 6
+
+    def paint(self, painter: QPainter, option, index) -> None:
+        background = QStyleOptionViewItem(option)
+        self.initStyleOption(background, index)
+        background.text = ""
+        style = background.widget.style() if background.widget else QApplication.style()
+        style.drawControl(QStyle.ControlElement.CE_ItemViewItem, background, painter, background.widget)
+        stars = int(index.data(STARS_ROLE) or 0)
+        selected = bool(option.state & QStyle.StateFlag.State_Selected)
+        if not stars and not selected:
+            return
+        color = option.palette.highlightedText().color() if selected else option.palette.text().color()
+        painter.save()
+        font = QFont(option.font)
+        font.setPixelSize(11)
+        painter.setFont(font)
+        for n in range(5 if selected else stars):  # the empty dots only on the selected row
+            cell = QRectF(option.rect.left() + self.LEFT + n * self.STAR, option.rect.top(), self.STAR, option.rect.height())
+            painter.setPen(color if n < stars else QColor(color.red(), color.green(), color.blue(), 110))
+            painter.drawText(cell, Qt.AlignmentFlag.AlignCenter, "★" if n < stars else "·")
+        painter.restore()
+
+    def stars_at(self, x: float, rect) -> int:
+        return max(0, min(5, math.ceil((x - rect.left() - self.LEFT) / self.STAR)))
+
+    def editorEvent(self, event, model, option, index):  # noqa: N802
+        if event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
+            stars = self.stars_at(event.position().x(), option.rect)
+            if stars == int(index.data(STARS_ROLE) or 0):
+                stars = 0  # clicking the same rating again takes it off
+            self.rated.emit(index, stars)
+            return True
+        return super().editorEvent(event, model, option, index)
+
+    def sizeHint(self, option, index):  # noqa: N802
+        size = super().sizeHint(option, index)
+        return QSize(self.LEFT * 2 + 5 * self.STAR, size.height())
+
+
 # --- the iPod illustration ---------------------------------------------------------------------
 
 

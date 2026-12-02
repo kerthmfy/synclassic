@@ -70,6 +70,13 @@ CREATE TABLE IF NOT EXISTS track_edits (
     track_id INTEGER PRIMARY KEY REFERENCES tracks(id),
     data TEXT NOT NULL             -- {"title": ..., "album": ...} as JSON
 );
+-- Star ratings (0-5). to_ipod = 1: you set it in Synclassic, and it goes on the iPod at the next sync;
+-- otherwise the iPod's rating (as you set it there) is copied here at every sync.
+CREATE TABLE IF NOT EXISTS ratings (
+    track_id INTEGER PRIMARY KEY REFERENCES tracks(id),
+    stars INTEGER NOT NULL,
+    to_ipod INTEGER NOT NULL DEFAULT 0
+);
 -- Playlist-folder layout: where each song appears inside each playlist's folder.
 CREATE TABLE IF NOT EXISTS placements (
     track_id INTEGER NOT NULL,
@@ -417,6 +424,32 @@ class Library:
         with self.db:
             self.db.execute(f"UPDATE tracks SET {columns} WHERE id = ?", (*fields.values(), track_id))
 
+    # --- star ratings --------------------------------------------------------------------------------
+
+    def ratings(self) -> dict[int, int]:
+        """Stars (1-5) of the songs that have a rating."""
+        return {r["track_id"]: r["stars"] for r in self.db.execute("SELECT track_id, stars FROM ratings WHERE stars > 0")}
+
+    def ratings_for_ipod(self) -> dict[int, int]:
+        """Ratings you set in Synclassic that the iPod doesn't have yet (0 = rating taken off)."""
+        return {r["track_id"]: r["stars"] for r in self.db.execute("SELECT track_id, stars FROM ratings WHERE to_ipod = 1")}
+
+    def set_rating(self, track_ids: Iterable[int], stars: int, to_ipod: bool = True) -> None:
+        """Rate songs 0-5 stars. `to_ipod`: you rated them here, so the next sync puts it on the iPod."""
+        stars = max(0, min(5, int(stars)))
+        with self.db:
+            self.db.executemany("INSERT OR REPLACE INTO ratings (track_id, stars, to_ipod) VALUES (?, ?, ?)",
+                                [(track_id, stars, int(to_ipod)) for track_id in track_ids])
+
+    def track_ids_for(self, keys: Iterable[str]) -> dict[str, int]:
+        keys = list(keys)
+        found: dict[str, int] = {}
+        for start in range(0, len(keys), 500):
+            chunk = keys[start:start + 500]
+            marks = ",".join("?" * len(chunk))
+            found.update({r["key"]: r["id"] for r in self.db.execute(f"SELECT id, key FROM tracks WHERE key IN ({marks})", chunk)})
+        return found
+
     def all_tracks(self) -> list[LibraryTrack]:
         return [self._track(r) for r in self.db.execute("SELECT * FROM tracks ORDER BY id").fetchall()]
 
@@ -441,6 +474,7 @@ class Library:
     def delete_track(self, track_id: int) -> None:
         with self.db:
             self.db.execute("DELETE FROM playlist_order WHERE track_id = ?", (track_id,))
+            self.db.execute("DELETE FROM ratings WHERE track_id = ?", (track_id,))
             self.db.execute("DELETE FROM tracks WHERE id = ?", (track_id,))
 
     # --- playlist-folder entries --------------------------------------------------------------

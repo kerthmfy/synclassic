@@ -57,6 +57,8 @@ from synclassic.gui.widgets import (
     LcdDisplay,
     SourceList,
     SourceListDelegate,
+    STARS_ROLE,
+    StarRatingDelegate,
     StatusPillDelegate,
     speaker_pixmap,
 )
@@ -276,10 +278,8 @@ class MainWindow(QMainWindow):
         about.triggered.connect(lambda: QMessageBox.about(
             self, "About Synclassic",
             f"<b>Synclassic {__version__}</b><br>Your playlists on your iPod.<br><br>"
-            "<small>For personal use with music you have the right to listen to; you're responsible for "
-            "following copyright law and each service's terms. Free software (GPL-3.0-or-later), without "
-            "warranty. Not affiliated with Apple, Spotify, Google / YouTube, Deezer or SoundCloud.<br>"
-            "<a href='https://github.com/kerthmfy/synclassic#legal'>Legal</a></small>"))
+            "Made with &lt;3 by kerthmfy<br>"
+            "<a href='https://kerthmfy.github.io/synclassic/'>kerthmfy.github.io/synclassic</a>"))
         help_menu.addAction(about)
 
     # --- layout -----------------------------------------------------------------------------
@@ -454,8 +454,11 @@ class MainWindow(QMainWindow):
         self.table.setUniformRowHeights(True)
         self.table.setFrameShape(QFrame.Shape.NoFrame)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
-        self.table.setHeaderLabels(["#", "Name", "Artist", "Album", "Time", "Status", ""])
+        self.table.setHeaderLabels(["#", "Name", "Artist", "Album", "Time", "Status", "", "Rating"])
         self.table.setItemDelegateForColumn(5, StatusPillDelegate(self.table))
+        self.stars = StarRatingDelegate(self.table)
+        self.stars.rated.connect(lambda index, stars: self.rate_songs(index.data(Qt.ItemDataRole.UserRole + 21), stars))
+        self.table.setItemDelegateForColumn(7, self.stars)
         header = self.table.header()
         header.setStretchLastSection(False)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
@@ -468,6 +471,8 @@ class MainWindow(QMainWindow):
         header.resizeSection(5, 118)
         header.setSectionResizeMode(6, QHeaderView.ResizeMode.Fixed)
         header.resizeSection(6, 28)
+        header.setSectionResizeMode(7, QHeaderView.ResizeMode.Fixed)
+        header.resizeSection(7, 76)
         self.table.headerItem().setToolTip(6, "On your iPod")
         self.table.itemDoubleClicked.connect(lambda *_: self._library_double_clicked())
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
@@ -505,6 +510,7 @@ class MainWindow(QMainWindow):
             table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
             table.customContextMenuRequested.connect(lambda pos, t=table: self._ipod_song_menu(t, pos))
             table.delete_pressed.connect(lambda t=table: self._delete_pressed(t))
+            table.stars.rated.connect(lambda index, stars, t=table: self._rate_ipod_songs(t, index, stars))
         self.ipod_songs.reorder_requested.connect(self._reorder)
         for table in self._ipod_tables():
             table.doubleClicked.connect(lambda index, t=table: self._play_from_table(t, index.row()))
@@ -997,6 +1003,7 @@ class MainWindow(QMainWindow):
         scroll = self.table.verticalScrollBar().value()
         self.table.clear()
         rows = []
+        ratings = self.library.ratings()
         for number, item in enumerate(items, start=1):
             track = item.track
             state = status_of(item)
@@ -1009,6 +1016,8 @@ class MainWindow(QMainWindow):
             row = QTreeWidgetItem([str(number), track.title, track.artist, track.album,
                                    fmt_time((track.duration_ms or 0) / 1000), label])
             row.setData(0, Qt.ItemDataRole.UserRole, item.id)
+            row.setData(7, STARS_ROLE, ratings.get(item.id, 0))
+            row.setData(7, Qt.ItemDataRole.UserRole + 21, item.id)
             if on_ipod:
                 row.setIcon(6, self._ipod_icon())
                 row.setToolTip(6, "On your iPod")
@@ -2916,6 +2925,28 @@ class MainWindow(QMainWindow):
 
     # --- your own changes to playlists and songs ---------------------------------------------
 
+    def rate_songs(self, track_id: int, stars: int) -> None:
+        """A click in the Rating column: that song, or all selected songs if it's one of them. The
+        rating goes on the iPod at the next sync."""
+        selected = [it.data(0, Qt.ItemDataRole.UserRole) for it in self.table.selectedItems()]
+        ids = selected if track_id in selected else [track_id]
+        self.library.set_rating(ids, stars)
+        for row in range(self.table.topLevelItemCount()):
+            item = self.table.topLevelItem(row)
+            if item.data(0, Qt.ItemDataRole.UserRole) in ids:
+                item.setData(7, STARS_ROLE, stars)
+
+    def _rate_ipod_songs(self, table, index, stars: int) -> None:
+        """A click in the iPod page's Rating column: saved on the iPod straight away (and it comes back
+        to your library at the next sync)."""
+        from synclassic.ipod import manage
+        from synclassic.gui.ipod_views import SONG_ID_ROLE
+
+        song_id = index.data(SONG_ID_ROLE)
+        selected = table.selected_ids()
+        ids = selected if song_id in selected else [song_id]
+        self._ipod_edit("Rating…", lambda ipod, backup: manage.edit_songs(ipod, ids, {"rating": stars}, backup))
+
     def reorder_songs(self, ids: list[int], before) -> None:
         """Move songs within the playlist on screen (dragged, or Move to Top/Bottom). The order is kept
         when the playlist is updated, and goes on the iPod at the next sync."""
@@ -3724,7 +3755,7 @@ class MainWindow(QMainWindow):
         log_height = int(saved.value("log_height", 0) or 0)
         if log_height > 0:
             self.log_split.setSizes([max(200, self.log_split.height() - log_height), log_height])
-        library_columns = saved.value("library_columns")
+        library_columns = saved.value("library_columns_8")  # 8 columns since Rating
         if library_columns is not None:
             self.table.header().restoreState(library_columns)
         song_columns = saved.value("song_columns")
@@ -3738,7 +3769,7 @@ class MainWindow(QMainWindow):
         saved.setValue("body", self.body_split.saveState())
         if self.log.isVisible():
             saved.setValue("log_height", self.log.height())
-        saved.setValue("library_columns", self.table.header().saveState())
+        saved.setValue("library_columns_8", self.table.header().saveState())
         saved.setValue("song_columns", self.ipod_songs.horizontalHeader().saveState())
         saved.sync()
 

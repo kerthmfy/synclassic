@@ -612,6 +612,29 @@ def restore(ipod: IPod, folder: pathlib.Path) -> None:
         shutil.copy2(folder / "state.json", state_path(ipod))
 
 
+def _exchange_ratings(library: Library, db: itunesdb.Chunk, dbid_for: dict[str, int]) -> list[tuple[int, int, bool]]:
+    """Star ratings, both ways, for the songs this sync puts in playlists: one you set in Synclassic goes
+    on the iPod; otherwise the iPod's (rated on it, merged from its Play Counts) is kept in the library.
+    Returns (track id, stars, set in Synclassic) for the library to save after the database is written."""
+    mhits = {song.dbid: song.chunk for song in itunesdb.songs(db)}
+    ids = library.track_ids_for(dbid_for)
+    for_ipod = library.ratings_for_ipod()
+    known = library.ratings()
+    updates = []
+    for key, dbid in dbid_for.items():
+        track_id, mhit = ids.get(key), mhits.get(dbid)
+        if track_id is None or mhit is None:
+            continue
+        if track_id in for_ipod:
+            mhit.set_u8(itunesdb.MHIT_RATING, for_ipod[track_id] * 20)
+            updates.append((track_id, for_ipod[track_id], True))
+        else:
+            on_ipod = min(5, mhit.u8(itunesdb.MHIT_RATING) // 20)
+            if on_ipod != known.get(track_id, 0):
+                updates.append((track_id, on_ipod, False))
+    return updates
+
+
 def _write_atomically(path: pathlib.Path, data: bytes) -> None:
     tmp = path.with_name(path.name + ".synclassic-new")
     with open(tmp, "wb") as handle:
@@ -874,6 +897,10 @@ def apply_plan(
         editor.update_song(song_id, changes)
     if plan.details:
         say(f"Updated the details of {len(plan.details)} songs on the iPod.")
+    rating_updates = _exchange_ratings(library, db, dbid_for)  # saved in the library once the iPod has them
+    sent = sum(1 for _, _, from_here in rating_updates if from_here)
+    if sent:
+        say(f"Put {sent} rating{'s' if sent != 1 else ''} you gave in Synclassic on the iPod.")
 
     # 4. Remove songs nothing needs any more.
     removed = ({song.id for song in plan.remove_songs} | {song.id for song in plan.podcasts.remove}
@@ -906,6 +933,8 @@ def apply_plan(
     from synclassic.ipod import signing
 
     _write_atomically(ipod.database_path, signing.finish(ipod, data, raw))
+    for track_id, stars, _ in rating_updates:
+        library.set_rating([track_id], stars, to_ipod=False)
 
     # 7. Clean up: old files, merged play counts, On-The-Go files; remember what we manage.
     for song in [*plan.remove_songs, *plan.podcasts.remove, *(s for _, s in plan.remove_videos)]:

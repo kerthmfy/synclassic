@@ -22,6 +22,7 @@ from PySide6.QtWidgets import (
 )
 
 from synclassic.gui import theme
+from synclassic.gui.widgets import STARS_ROLE, StarRatingDelegate
 from synclassic.ipod.browse import Album, Contents, Song
 
 COLUMNS = ["Name", "Time", "Artist", "Album", "Genre", "Plays", "Rating", "Date Added"]
@@ -90,7 +91,7 @@ class SongsModel(QAbstractTableModel):
         if role == Qt.ItemDataRole.DisplayRole:
             return [
                 song.title, _time(song.length_ms), song.artist, song.album, song.genre,
-                str(song.plays) if song.plays else "", "★" * song.rating,
+                str(song.plays) if song.plays else "", "",
                 song.added.strftime("%Y-%m-%d %H:%M") if song.added else "",
             ][column]
         if role == SORT_ROLE:
@@ -101,6 +102,8 @@ class SongsModel(QAbstractTableModel):
             ][column]
         if role == SONG_ID_ROLE:
             return song.id
+        if role == STARS_ROLE:
+            return song.rating
         if role == Qt.ItemDataRole.DecorationRole and column == 0 and song.id == self.playing_id:
             if self._speaker is None:
                 from synclassic.gui.widgets import speaker_icon
@@ -109,8 +112,6 @@ class SongsModel(QAbstractTableModel):
             return self._speaker
         if role == Qt.ItemDataRole.TextAlignmentRole and column in (1, 5):
             return int(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
-        if role == Qt.ItemDataRole.ForegroundRole and column == 6:
-            return QColor(theme.c("dim"))
         return None
 
 
@@ -168,6 +169,8 @@ class SongTable(QTableView):
         self.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
         self.setDefaultDropAction(Qt.DropAction.CopyAction)
         self.source = SongsModel(self)
+        self.stars = StarRatingDelegate(self)
+        self.setItemDelegateForColumn(COLUMNS.index("Rating"), self.stars)
         self.proxy = SongFilter(self)
         self.proxy.setSourceModel(self.source)
         self.setModel(self.proxy)

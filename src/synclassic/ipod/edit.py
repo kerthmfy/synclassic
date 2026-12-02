@@ -284,7 +284,8 @@ class Editor:
     NUMBER_FIELDS = {"year": 0x34, "track_number": 0x2C, "disc_number": 0x5C}
 
     def update_song(self, song_id: int, changes: dict[str, str | int]) -> None:
-        """Change a song's info: title/artist/album/album_artist/genre/composer, year/track_number/disc_number."""
+        """Change a song's info: title/artist/album/album_artist/genre/composer, year/track_number/disc_number,
+        rating (0-5 stars)."""
         mhit = next((c for c in self.songs_list.children if c.tag == b"mhit" and c.u32(0x10) == song_id), None)
         if mhit is None:
             raise itunesdb.DatabaseError("That song is no longer on the iPod.")
@@ -297,6 +298,11 @@ class Editor:
                 if name in self.SORT_FIELDS:
                     itunesdb.set_text(mhit, self.SORT_FIELDS[name], None)
                 self.changed_ids.add(song_id)
+            elif name == "rating":
+                value = max(0, min(5, int(value or 0))) * 20  # stored as 0-100
+                if mhit.u8(itunesdb.MHIT_RATING) != value:
+                    mhit.set_u8(itunesdb.MHIT_RATING, value)
+                    self.changed_ids.add(song_id)
             elif name in self.NUMBER_FIELDS:
                 number = max(0, int(value or 0))
                 if mhit.u32(self.NUMBER_FIELDS[name]) != number:
