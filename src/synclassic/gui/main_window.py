@@ -28,7 +28,6 @@ from PySide6.QtWidgets import (
     QSizePolicy,
     QSplitter,
     QStackedWidget,
-    QTreeWidget,
     QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
@@ -53,6 +52,7 @@ from synclassic.gui.widgets import (
     FlowRow,
     GlossyButton,
     GradientBar,
+    LibrarySongList,
     IPodGraphic,
     LcdDisplay,
     SourceList,
@@ -434,7 +434,8 @@ class MainWindow(QMainWindow):
         self.note.setObjectName("note")
         right_layout.addWidget(self.note)
 
-        self.table = QTreeWidget()
+        self.table = LibrarySongList()
+        self.table.reorder_requested.connect(self.reorder_songs)
         self.table.setRootIsDecorated(False)
         self.table.setAlternatingRowColors(True)
         self.table.setUniformRowHeights(True)
@@ -944,6 +945,7 @@ class MainWindow(QMainWindow):
         self._show_podcast_buttons(False)
         self.header_strip.show()
         self.stack.setCurrentIndex(0)
+        self.table.reorderable = False
         if self.current_key == ATTENTION:
             items = attention if attention is not None else [
                 i for i in self.library.tracks_in_playlists() if i.status in ATTENTION_STATUSES
@@ -960,6 +962,7 @@ class MainWindow(QMainWindow):
             if playlist is None:
                 return
             items = self.library.playlist_tracks(playlist)
+            self.table.reorderable = True  # drag songs up and down: your order is kept
             self.title.setText(playlist.name)
             minutes = sum((i.track.duration_ms or 0) for i in items) // 60000
             length = f"{minutes // 60} h {minutes % 60} min" if minutes >= 60 else f"{minutes} min"
@@ -1031,7 +1034,7 @@ class MainWindow(QMainWindow):
             managed = " · kept in sync by Synclassic" if playlist.synclassic else ""
             self.subtitle.setText(f"{len(songs)} songs · {self._length(songs)} · {what} on {name}{managed}")
             self.ipod_songs.set_songs(songs, keep_order=True)
-            self.ipod_songs.reorderable = self._editable_playlist(playlist)
+            self.ipod_songs.reorderable = self._editable_playlist(playlist) or (playlist.synclassic and not playlist.smart)
             self.stack.setCurrentIndex(3)
         elif which in ("music", "podcasts", "audiobooks"):
             kind_name = {"music": "song", "podcasts": "podcast", "audiobooks": "audiobook"}[which]
@@ -1919,7 +1922,7 @@ class MainWindow(QMainWindow):
         from synclassic.ipod import manage
 
         playlist = self._current_ipod_playlist()
-        if playlist is None or not self._editable_playlist(playlist):
+        if playlist is None or playlist.smart:
             return
         shown = self.ipod_songs.song_ids_in_view()
         moving = set(ids)
@@ -1928,7 +1931,23 @@ class MainWindow(QMainWindow):
         order = before + [i for i in shown if i in moving] + after
         if order == playlist.song_ids:
             return
-        self._ipod_edit("Reordering…", lambda ipod, backup: manage.set_playlist_songs(ipod, playlist.id, order, backup))
+        if self._editable_playlist(playlist):
+            self._ipod_edit("Reordering…", lambda ipod, backup: manage.set_playlist_songs(ipod, playlist.id, order, backup))
+            return
+        # A playlist Synclassic syncs: the library keeps the new order too, so the next sync keeps it.
+        from synclassic.ipod import sync
+
+        path = self.library_path
+
+        def reorder(ipod, backup):
+            library = Library(path)
+            try:
+                return sync.reorder_synced_playlist(library, ipod, playlist.id, order, backup).name
+            finally:
+                library.close()
+
+        self._ipod_edit("Reordering…", reorder, done_message=lambda name: f"Reordered “{name}” on the iPod and in "
+                        "your library (updating it from Spotify keeps your order).")
 
     def _load_ipod_contents(self) -> None:
         """Read what's on the iPod (in the background), then show it in the source list."""
@@ -2809,6 +2828,15 @@ class MainWindow(QMainWindow):
                 targets[move_menu.addAction(other.name)] = ("move", other)
             move_menu.setEnabled(bool(others))
         remove_from = menu.addAction(f"Remove from “{current.name}”") if current is not None else None
+        to_top = to_bottom = original_order = None
+        if current is not None:
+            menu.addSeparator()
+            to_top = menu.addAction("Move to Top")
+            to_bottom = menu.addAction("Move to Bottom")
+            if current.spec.kind != "mine" and self.library.has_your_order(current):
+                original_order = menu.addAction("Back to the Original Order")
+                original_order.setToolTip("Forget the order you put the songs in; the playlist's own order comes "
+                                          "back when it's updated (now)")
         menu.addSeparator()
         reveal = menu.addAction("Show in Finder")
         item = self.library.track(ids[0])
@@ -2825,6 +2853,14 @@ class MainWindow(QMainWindow):
             return
         if remove_from is not None and chosen == remove_from:
             self.remove_from_playlist(ids, current)
+            return
+        if current is not None and chosen in (to_top, to_bottom):
+            order = self.library.playlist_track_ids(current)
+            self.reorder_songs(ids, order[0] if chosen == to_top and order else None)
+            return
+        if original_order is not None and chosen == original_order:
+            self.library.forget_your_order(current)
+            self.start_update([current.id])
             return
         if chosen == info:
             self.library_get_info(ids)
@@ -2844,6 +2880,21 @@ class MainWindow(QMainWindow):
             reveal_in_finder(pathlib.Path(item.file_path))
 
     # --- your own changes to playlists and songs ---------------------------------------------
+
+    def reorder_songs(self, ids: list[int], before) -> None:
+        """Move songs within the playlist on screen (dragged, or Move to Top/Bottom). The order is kept
+        when the playlist is updated, and goes on the iPod at the next sync."""
+        playlist = self._current_playlist()
+        if playlist is None:
+            return
+        self.library.move_in_playlist(playlist, ids, before)
+        self.refresh()
+        self.table.clearSelection()
+        moved = set(ids)
+        for row in range(self.table.topLevelItemCount()):
+            item = self.table.topLevelItem(row)
+            if item.data(0, Qt.ItemDataRole.UserRole) in moved:
+                item.setSelected(True)
 
     def put_in_playlist(self, ids: list[int], target, move_from=None) -> None:
         """Add songs to a playlist (or move them there). Kept that way when the playlists are updated."""

@@ -58,6 +58,13 @@ CREATE TABLE IF NOT EXISTS playlist_changes (
     at TEXT NOT NULL,
     PRIMARY KEY (playlist_id, track_id)
 );
+-- The order you dragged a playlist's songs into: kept when it's updated (new songs go at the end).
+CREATE TABLE IF NOT EXISTS playlist_order (
+    playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+    track_id INTEGER NOT NULL REFERENCES tracks(id),
+    position INTEGER NOT NULL,
+    PRIMARY KEY (playlist_id, track_id)
+);
 -- Song details you changed (Get Info): they win over what the source says.
 CREATE TABLE IF NOT EXISTS track_edits (
     track_id INTEGER PRIMARY KEY REFERENCES tracks(id),
@@ -220,6 +227,7 @@ class Library:
     def remove_playlist(self, playlist: LibraryPlaylist) -> None:
         with self.db:
             self.db.execute("DELETE FROM playlist_changes WHERE playlist_id = ?", (playlist.id,))
+            self.db.execute("DELETE FROM playlist_order WHERE playlist_id = ?", (playlist.id,))
             self.db.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?", (playlist.id,))
             self.db.execute("DELETE FROM playlists WHERE id = ?", (playlist.id,))
 
@@ -279,7 +287,52 @@ class Library:
             if row["change"] == "added" and row["track_id"] not in present:
                 ids.append(row["track_id"])
                 present.add(row["track_id"])
-        return ids
+        return self.in_your_order(playlist, ids)
+
+    # --- the order you put a playlist in -----------------------------------------------------
+
+    def in_your_order(self, playlist: LibraryPlaylist, track_ids: list[int]) -> list[int]:
+        """`track_ids` in the order you dragged them into; songs you haven't placed (new ones) go at the end."""
+        saved = {r["track_id"]: r["position"] for r in self.db.execute(
+            "SELECT track_id, position FROM playlist_order WHERE playlist_id = ?", (playlist.id,))}
+        if not saved:
+            return track_ids
+        placed = sorted((t for t in track_ids if t in saved), key=saved.__getitem__)
+        return placed + [t for t in track_ids if t not in saved]
+
+    def move_in_playlist(self, playlist: LibraryPlaylist, track_ids: Iterable[int], before: int | None) -> list[int]:
+        """Move songs (keeping their own order) to just before song `before` (None: to the end). The new
+        order is remembered, so updating the playlist keeps it. Returns the playlist's new order."""
+        current = self.playlist_track_ids(playlist)
+        chosen = set(track_ids)
+        moving = [t for t in current if t in chosen]  # in the order they're in now
+        rest = [t for t in current if t not in moving]
+        at = rest.index(before) if before in rest else len(rest)
+        return self.set_your_order(playlist, rest[:at] + moving + rest[at:])
+
+    def set_your_order(self, playlist: LibraryPlaylist, track_ids: list[int]) -> list[int]:
+        """Put the playlist's songs in this order (remembered). Songs of the playlist that aren't in
+        `track_ids` keep their place relative to each other, after them. Returns the new order."""
+        current = self.playlist_track_ids(playlist)
+        present = set(current)
+        order = list(dict.fromkeys(t for t in track_ids if t in present))
+        order += [t for t in current if t not in set(order)]
+        with self.db:
+            self.db.execute("DELETE FROM playlist_order WHERE playlist_id = ?", (playlist.id,))
+            self.db.executemany("INSERT INTO playlist_order (playlist_id, track_id, position) VALUES (?, ?, ?)",
+                                [(playlist.id, t, n) for n, t in enumerate(order)])
+            self.db.execute("DELETE FROM playlist_tracks WHERE playlist_id = ?", (playlist.id,))
+            self.db.executemany("INSERT INTO playlist_tracks (playlist_id, position, track_id) VALUES (?, ?, ?)",
+                                [(playlist.id, n, t) for n, t in enumerate(order)])
+        return order
+
+    def has_your_order(self, playlist: LibraryPlaylist) -> bool:
+        return self.db.execute("SELECT 1 FROM playlist_order WHERE playlist_id = ? LIMIT 1", (playlist.id,)).fetchone() is not None
+
+    def forget_your_order(self, playlist: LibraryPlaylist) -> None:
+        """Back to the source's order (from the next update of the playlist)."""
+        with self.db:
+            self.db.execute("DELETE FROM playlist_order WHERE playlist_id = ?", (playlist.id,))
 
     def your_changes(self, playlist: LibraryPlaylist) -> dict[int, str]:
         rows = self.db.execute("SELECT track_id, change FROM playlist_changes WHERE playlist_id = ?",
@@ -384,6 +437,7 @@ class Library:
 
     def delete_track(self, track_id: int) -> None:
         with self.db:
+            self.db.execute("DELETE FROM playlist_order WHERE track_id = ?", (track_id,))
             self.db.execute("DELETE FROM tracks WHERE id = ?", (track_id,))
 
     # --- playlist-folder entries --------------------------------------------------------------

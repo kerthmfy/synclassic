@@ -331,6 +331,30 @@ def songs_on_ipod(items: dict[str, LibraryTrack], db: itunesdb.Chunk, state: dic
     return found
 
 
+def reorder_synced_playlist(library: Library, ipod: IPod, ipod_playlist_id: int, song_ids: list[int],
+                            make_backup: bool = True) -> LibraryPlaylist:
+    """You put a playlist Synclassic syncs in a new order on the iPod: keep that order in the library
+    (so the next sync keeps it too) and put the iPod's playlist in it now. Only the order changes."""
+    from synclassic.ipod.manage import EditSession, ManageError
+
+    state = load_state(ipod)
+    key = next((k for k, v in state["playlists"].items() if int(v["id"], 16) == ipod_playlist_id), None)
+    playlist = next((p for p in library.playlists() if playlist_key(p) == key), None) if key else None
+    if playlist is None:
+        raise ManageError("That playlist isn't one of Synclassic's playlists any more.")
+    session = EditSession(ipod, make_backup=make_backup)
+    view = session.playlist(ipod_playlist_id)
+    if sorted(song_ids) != sorted(view.track_ids):
+        raise ManageError("The playlist changed on the iPod; nothing was reordered.")
+    items = {item.key: item for item in library.playlist_tracks(playlist)}
+    by_dbid = {dbid: items[k].id for k, dbid in songs_on_ipod(items, session.db, state).items()}
+    songs = session.songs()
+    library.set_your_order(playlist, [by_dbid[songs[i].dbid] for i in song_ids if i in songs and songs[i].dbid in by_dbid])
+    session.editor.set_playlist_songs(ipod_playlist_id, [(i, songs[i].dbid) for i in song_ids if i in songs])
+    session.commit()
+    return playlist
+
+
 def library_keys_on_ipod(library: Library, ipod: IPod) -> set[str]:
     """Keys of the library's songs that are on this iPod (for showing it, and skipping downloads)."""
     db = itunesdb.parse(ipod.database_path.read_bytes())

@@ -17,6 +17,7 @@ from PySide6.QtGui import (
     QRadialGradient,
 )
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QTreeWidget,
     QAbstractButton,
     QApplication,
@@ -1143,3 +1144,71 @@ def control_pixmap(kind: str, size: int = 16, color: str = "#2e2e2e"):
             painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "1")
     painter.end()
     return pixmap
+
+
+class LibrarySongList(QTreeWidget):
+    """The song list of a library playlist. With `reorderable` on, dragging songs up or down emits
+    `reorder_requested(song ids, id of the song to put them before, or None for the end)`; the list
+    itself doesn't move anything (the library does, then it's filled again). Audio files dragged in
+    from Finder emit `files_dropped(paths)`."""
+
+    reorder_requested = Signal(list, object)
+    files_dropped = Signal(list)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.reorderable = False
+        self.setDragEnabled(True)
+        self.setAcceptDrops(True)
+        self.setDropIndicatorShown(True)
+        self.setDragDropMode(QAbstractItemView.DragDropMode.DragDrop)
+        self.setDefaultDropAction(Qt.DropAction.MoveAction)
+
+    def _ids(self, items) -> list[int]:
+        return [i.data(0, Qt.ItemDataRole.UserRole) for i in items]
+
+    def _own_drag(self, event) -> bool:
+        return self.reorderable and event.source() is self
+
+    def _files(self, event) -> list[str]:
+        mime = event.mimeData()
+        return [u.toLocalFile() for u in mime.urls() if u.isLocalFile()] if mime.hasUrls() else []
+
+    def dragEnterEvent(self, event):  # noqa: N802
+        if self._own_drag(event) or self._files(event):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event):  # noqa: N802
+        if self._own_drag(event):
+            super().dragMoveEvent(event)  # draws the line where the songs will go
+            event.acceptProposedAction()
+        elif self._files(event):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dropEvent(self, event):  # noqa: N802
+        files = self._files(event)
+        if files and event.source() is not self:
+            event.acceptProposedAction()
+            self.files_dropped.emit(files)
+            return
+        if not self._own_drag(event):
+            event.ignore()
+            return
+        moving = self._ids(self.selectedItems())
+        target = self.itemAt(event.position().toPoint())
+        position = self.dropIndicatorPosition()
+        if target is None or position == QAbstractItemView.DropIndicatorPosition.OnViewport:
+            before = None
+        elif position == QAbstractItemView.DropIndicatorPosition.BelowItem:
+            below = self.itemBelow(target)
+            before = below.data(0, Qt.ItemDataRole.UserRole) if below is not None else None
+        else:  # above the song, or onto it: before it
+            before = target.data(0, Qt.ItemDataRole.UserRole)
+        event.setDropAction(Qt.DropAction.IgnoreAction)  # the list is filled again, nothing moves here
+        event.accept()
+        if moving and before not in moving:
+            self.reorder_requested.emit(moving, before)

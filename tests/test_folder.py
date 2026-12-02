@@ -94,3 +94,28 @@ def test_folder_music_goes_on_the_ipod_converted_and_your_files_stay_as_they_are
     assert lyrics_sync.library_missing(library) == []
     lyrics_sync.fill_ipod(ipod, library, finder=Finder(), make_backup=False)
     assert {p: p.read_bytes() for p in folder.rglob("*") if p.is_file()} == before
+
+
+def test_an_unplugged_drive_leaves_its_songs_alone(tmp_path, ipod):
+    """Your music lives on an external drive that isn't always connected: its playlist must not empty,
+    and its songs must stay on the iPod and in their playlist."""
+    from synclassic.update import refresh_playlist
+
+    folder, _ = music_folder(tmp_path)
+    library = Library(config.app_dir() / "library.db")
+    (playlist,) = add_inputs(library, [str(folder)], None, None, lambda s: None)
+    sync.apply_plan(library, sync.make_plan(library, ipod), lambda s: None)
+    before = playlist_titles(read_db(ipod), "My Music")
+    songs_before = len(itunesdb.songs(read_db(ipod)))
+    folder.rename(tmp_path / "unplugged")  # the drive is gone
+
+    report = refresh_playlist(library, playlist, None)
+    assert report.error and "drive isn't connected" in report.error
+    assert len(library.playlist_tracks(playlist)) == 4  # nothing taken out of the playlist
+    assert all(not i.has_file for i in library.playlist_tracks(playlist))
+
+    plan = sync.make_plan(library, ipod)
+    assert not plan.copy and len(plan.reuse) == 4  # the songs already on the iPod are kept
+    sync.apply_plan(library, plan, lambda s: None)
+    assert playlist_titles(read_db(ipod), "My Music") == before
+    assert len(itunesdb.songs(read_db(ipod))) == songs_before  # no song left the iPod
