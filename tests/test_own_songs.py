@@ -180,3 +180,29 @@ def test_music_files_chosen_in_add_playlists_go_to_add_songs(tmp_path, monkeypat
     assert window.library.playlists() == []  # no playlist made of the files themselves
     app.processEvents()
     window.close()
+
+
+def test_your_own_file_is_never_deleted(tmp_path):
+    from synclassic import organize, update
+    from tests.conftest import make_audio
+
+    waiting = Track("Not Downloaded", ["Synclassic Artist"], duration_ms=2000, spotify_id="w" * 22)
+    library = library_with(tmp_path, {"Mix": [waiting]})
+    yours = flac(tmp_path / "Drive" / "nd.flac", "Not Downloaded", "Synclassic Artist", "", 1, seconds=2)
+    songs = own_songs.look_up(library, own_songs.read_songs([yours]))
+    own_songs.add(library, songs, [own_songs.USE], library.new_playlist("Mine"))
+    item = library.track(songs[0].waiting.id)
+    before = yours.read_bytes()
+
+    # "Use My Own File…" with another file: the song's old file is yours, so it stays.
+    other = make_audio(tmp_path / "other.m4a")
+    saved = update.use_own_file(library, item, other, config.load_settings())
+    assert yours.read_bytes() == before and config.load_settings().owns(saved)
+    # Cleaning up a song whose file is yours: the file stays.
+    import dataclasses
+
+    organize.remove_song_file(library, dataclasses.replace(item, file_path=str(yours)))
+    assert yours.read_bytes() == before
+    # Synclassic's own copy does go.
+    organize.remove_song_file(library, library.track(item.id))
+    assert not saved.exists()

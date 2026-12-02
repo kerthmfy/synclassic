@@ -100,6 +100,14 @@ class Settings:
     def music_path(self) -> pathlib.Path:
         return pathlib.Path(self.music_dir).expanduser() if self.music_dir else default_music_dir()
 
+    def owns(self, path: str | pathlib.Path) -> bool:
+        """The file is in Synclassic's music folder. Only those may be deleted or replaced: your own
+        music elsewhere (a music folder, an external drive, songs you added) never is."""
+        try:
+            return pathlib.Path(path).resolve().is_relative_to(self.music_path.resolve())
+        except (OSError, ValueError):
+            return False
+
 
 SETTING_HELP = {
     "music_dir": "Folder where songs and playlists are saved (default ~/Music/Synclassic)",

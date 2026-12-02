@@ -2901,7 +2901,10 @@ class MainWindow(QMainWindow):
             self.pick_selected()
         elif chosen == retry:
             for track_id in ids:
-                self.library.update_track(track_id, status="pending", manual=False, error=None)
+                own = (item := self.library.track(track_id)) is not None and item.status == "local"
+                # Your own file is let go of (never changed or deleted); a download takes its place.
+                fields = {"file_path": None} if own else {}
+                self.library.update_track(track_id, status="pending", manual=False, error=None, **fields)
             self.refresh()
             self.start_update(self._playlist_ids_for_view(), refresh_sources=False)
         elif chosen == own and item is not None:

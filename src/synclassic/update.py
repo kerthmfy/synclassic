@@ -252,8 +252,9 @@ def save_candidate(
     # Replace an older copy in another format/location, and its playlist-folder entries
     # (they'd still show the old recording).
     organize.forget_placements(library, item.id, keep=download.path)
-    if item.file_path and pathlib.Path(item.file_path) != download.path and pathlib.Path(item.file_path).is_file():
-        pathlib.Path(item.file_path).unlink()
+    old = pathlib.Path(item.file_path) if item.file_path else None
+    if old is not None and old != download.path and old.is_file() and settings.owns(old):
+        old.unlink()
     if playlist_destination is not None:
         first = organize.first_playlist(library, item.id)
         if first:
@@ -454,8 +455,9 @@ def use_own_file(library: Library, item: LibraryTrack, source: pathlib.Path, set
         cover = artwork.best_cover([item.track.cover_url], fetch=tagging.fetch_cover) if item.track.cover_url else None
         cover = cover or _cover_inside(destination)
         tagging.tag_file(destination, item.track, cover)
-    if item.file_path and pathlib.Path(item.file_path) != destination and pathlib.Path(item.file_path).is_file():
-        pathlib.Path(item.file_path).unlink()
+    old = pathlib.Path(item.file_path) if item.file_path else None
+    if old is not None and old != destination and old.is_file() and settings.owns(old):
+        old.unlink()  # the copy it replaces (your own music outside Synclassic's folder stays)
     library.update_track(item.id, status="downloaded", file_path=str(destination), video_id=None, manual=True,
                          match_score=None, match_notes="your own file", error=None, downloaded_at=now())
     return destination

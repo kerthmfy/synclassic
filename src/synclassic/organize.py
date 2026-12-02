@@ -53,12 +53,16 @@ def _remove(path: pathlib.Path) -> None:
 
 
 def remove_song_file(library: Library, item: LibraryTrack) -> None:
-    """Delete a song's file and all its playlist-folder entries."""
+    """Delete a song's file and all its playlist-folder entries. Only a file in Synclassic's music
+    folder is deleted: your own music elsewhere is never touched."""
+    from synclassic.config import load_settings
+
     forget_placements(library, item.id)
-    if item.file_path:
+    music = load_settings().music_path
+    if item.file_path and load_settings().owns(item.file_path):
         path = pathlib.Path(item.file_path)
         _remove(path)
-        _remove_empty_dirs(path.parent, path.parents[-1])
+        _remove_empty_dirs(path.parent, music.resolve() if path.is_absolute() else music)
 
 
 def _remove_empty_dirs(start: pathlib.Path, stop: pathlib.Path) -> None:

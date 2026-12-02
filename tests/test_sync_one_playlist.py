@@ -19,7 +19,9 @@ def set_songs(library, tmp_path, name, tracks):
     apply_source(library, playlist, SourcePlaylist(name, tracks))
     for item in library.playlist_tracks(playlist):
         if not item.has_file:
-            path = tmp_path / "files" / f"{item.id}.m4a"
+            from synclassic import config
+
+            path = config.load_settings().music_path / "files" / f"{item.id}.m4a"
             make_audio(path, seconds=2)
             library.update_track(item.id, status="downloaded", file_path=str(path))
 

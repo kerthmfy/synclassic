@@ -38,8 +38,8 @@ def ipod(tmp_path):
 
 def library_with(tmp_path, playlists: dict[str, list[Track]]):
     library = Library(config.app_dir() / "library.db")
-    music = tmp_path / "files"
-    music.mkdir(exist_ok=True)
+    music = config.load_settings().music_path / "files"  # downloads live in the music folder
+    music.mkdir(parents=True, exist_ok=True)
     for n, (name, tracks) in enumerate(playlists.items()):
         playlist = library.add_playlist(name, SourceSpec("spotify", f"https://open.spotify.com/playlist/{n:022d}"))
         apply_source(library, playlist, SourcePlaylist(name, tracks))
