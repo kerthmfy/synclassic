@@ -39,8 +39,9 @@ copies what's new.
 > they haven't been tried on a real iPod as I don't have tons of those of course. If you use one of these iPods, run **Check iPod** first,
 > keep the automatic backups (`synclassic ipod restore` puts the last one back), and please
 > [report how it went](#something-not-working), good or bad.
-- **Optional:** a Spotify account (only needed for Liked Songs and some long playlists, see
-  [Log in to Spotify](#log-in-to-spotify-optional)) and a Last.fm account for scrobbling.
+- **Optional:** a Spotify login (only needed for Liked Songs and private playlists; pasting a
+  playlist's link works without it, see [Log in to Spotify](#log-in-to-spotify-optional)) and a
+  Last.fm account for scrobbling.
 
 ## Install
 

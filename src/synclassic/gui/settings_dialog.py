@@ -205,7 +205,7 @@ class SettingsDialog(QDialog):
         self.tabs.addTab(music, "General")
 
         # --- spotify ---
-        spotify = QGroupBox("Spotify login (for Liked Songs and playlists over 100 songs)")
+        spotify = QGroupBox("Spotify login (optional: only for Liked Songs and private playlists; links work without it)")
         box = QVBoxLayout(spotify)
         self.account = QLabel("Checking…")
         box.addWidget(self.account)
