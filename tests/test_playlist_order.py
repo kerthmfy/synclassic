@@ -112,3 +112,58 @@ def test_reordering_a_synced_playlist_on_the_ipod_keeps_the_order_in_the_library
 
     with pytest.raises(ManageError):  # only the order may change
         sync.reorder_synced_playlist(library, ipod, view.chunk.u64(0x1C), [first, second])
+
+
+def test_reordering_just_on_the_ipod_or_after_the_playlist_left_synclassic(tmp_path, ipod):
+    from synclassic.ipod import itunesdb
+    from synclassic.ipod.check import check
+
+    library = library_with(tmp_path, {"Mix": [song(1), song(2), song(3)]})
+    playlist = library.playlist_by_name("Mix")
+    sync.apply_plan(library, sync.make_plan(library, ipod), lambda s: None)
+    (view,) = [p for p in itunesdb.playlists(read_db(ipod), 2) if p.name == "Mix"]
+    pid = view.chunk.u64(0x1C)
+    first, second, third = view.track_ids
+    assert sync.library_playlist_for(library, ipod, pid).id == playlist.id
+
+    # Just on the iPod: the library keeps its order, and the next sync puts it back.
+    assert sync.reorder_synced_playlist(library, ipod, pid, [third, second, first], keep=False) is None
+    assert playlist_titles(read_db(ipod), "Mix") == ["New Song 3", "New Song 2", "New Song 1"]
+    assert titles(library, playlist) == ["New Song 1", "New Song 2", "New Song 3"]
+    assert not library.has_your_order(playlist)
+    sync.apply_plan(library, sync.make_plan(library, ipod), lambda s: None)
+    assert playlist_titles(read_db(ipod), "Mix") == ["New Song 1", "New Song 2", "New Song 3"]
+
+    # Removed from Synclassic but still on the iPod: it can still be reordered there.
+    library.remove_playlist(playlist)
+    assert sync.library_playlist_for(library, ipod, pid) is None
+    assert sync.reorder_synced_playlist(library, ipod, pid, [second, third, first]) is None
+    assert playlist_titles(read_db(ipod), "Mix") == ["New Song 2", "New Song 3", "New Song 1"]
+    assert check(ipod).safe_to_manage
+
+
+def test_a_failed_ipod_change_is_reported_once(tmp_path, ipod, monkeypatch):
+    import pytest
+
+    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+    from synclassic.gui.main_window import MainWindow
+    from synclassic.ipod.manage import ManageError
+    from tests.test_gui import wait_until
+
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    QMessageBox = QtWidgets.QMessageBox
+    shown = []
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda parent, title, text, *a: shown.append(text)))
+    monkeypatch.setattr(QMessageBox, "open", lambda self: shown.append(self.text()))
+    window = MainWindow()
+    window.ipod = ipod
+
+    def refuse(ipod, backup):
+        raise ManageError("The playlist changed on the iPod; nothing was reordered.")
+
+    window._ipod_edit("Reordering…", refuse)
+    assert wait_until(app, lambda: window.job is None)
+    app.processEvents()
+    assert shown == ["The playlist changed on the iPod; nothing was reordered.\n\nNothing on the iPod was changed."]
+    window.ipod = None
+    window.close()

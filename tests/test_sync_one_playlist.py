@@ -106,3 +106,38 @@ def test_update_and_sync_this_playlist_in_the_app(tmp_path, ipod, monkeypatch):
     window.update_sync_one.click()
     assert updated == [[gym.id]] and synced == [(True, sync.playlist_key(gym))]
     window.close()
+
+
+def test_the_update_and_sync_button_asks_what_to_do(tmp_path, monkeypatch):
+    import pytest
+
+    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+    from synclassic.gui.main_window import MainWindow
+
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    library_with(tmp_path, {"R&B": [song(1)]}).close()
+    window = MainWindow()
+    started = []
+    monkeypatch.setattr(window, "start_update", lambda *a, **k: started.append(a))
+    shown = []
+    real_menu = window.update_sync_menu
+    monkeypatch.setattr(window, "update_sync_menu", lambda: type("Menu", (), {"exec": lambda self, at: shown.append(at)})())
+    window.update_sync_button.click()  # a click only shows the menu: nothing starts
+    assert shown and not started
+    monkeypatch.setattr(window, "update_sync_menu", real_menu)
+    texts = lambda menu: [a.text() for a in menu.actions() if a.text()]  # noqa: E731
+    enabled = lambda menu: {a.text(): a.isEnabled() for a in menu.actions() if a.text()}  # noqa: E731
+    menu = window.update_sync_menu()
+    assert texts(menu) == ["Sync iPod Now", "Update && Sync Everything", "Plug in your iPod to sync"]
+    assert not enabled(menu)["Sync iPod Now"]
+
+    window.ipod = object()  # plugged in, a playlist open
+    window.current_key = window.library.playlist_by_name("R&B").id
+    menu = window.update_sync_menu()
+    assert texts(menu) == ["Sync iPod Now", "Update && Sync “R&&B”", "Update && Sync Everything"]
+    assert all(enabled(menu).values())
+    window.ipod = None
+    [a for a in menu.actions() if a.text() == "Update && Sync Everything"][0].trigger()
+    assert started == [(None,)]  # every playlist
+    app.processEvents()
+    window.close()

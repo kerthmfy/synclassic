@@ -192,8 +192,8 @@ class MainWindow(QMainWindow):
         self.stop_action.setEnabled(False)
         self.sync_action = action("Sync iPod", self.sync_ipod, QKeySequence("Ctrl+Shift+S"),
                                   "Put your playlists on your iPod (shows what will change first)")
-        self.update_sync_action = action("Update && Sync", self.update_and_sync, QKeySequence("Ctrl+Shift+U"),
-                                         "Check Spotify, download what's new, then sync your iPod")
+        self.update_sync_action = action("Update && Sync Everything", self.update_and_sync, QKeySequence("Ctrl+Shift+U"),
+                                         "Check every playlist on Spotify, download what's new, then sync your iPod")
         self.ipod_action = action("Check iPod", self.check_ipod, None,
                                   "Read your iPod and check that Synclassic can manage it (changes nothing)")
         self.eject_action = action("Eject iPod", self.eject_ipod, QKeySequence("Ctrl+E"))
@@ -347,7 +347,12 @@ class MainWindow(QMainWindow):
         search_box.addWidget(caption)
         row.addLayout(search_box)
         row.addSpacing(6)
-        row.addWidget(self._glossy("sync", "Update & Sync", self.update_sync_action, 36))
+        self.update_sync_button = self._glossy("sync", "Update & Sync", self.update_sync_action, 36)
+        self.update_sync_button.clicked.disconnect()  # a click asks what to do (the menu below)
+        self.update_sync_button.clicked.connect(
+            lambda: self.update_sync_menu().exec(self.update_sync_button.mapToGlobal(self.update_sync_button.rect().bottomLeft())))
+        self.update_sync_button.setToolTip("Choose: sync the iPod now, or update and sync one playlist or everything")
+        row.addWidget(self.update_sync_button)
         # The LCD is the status display; these names are what the rest of the window updates.
         self.status_label = self.lcd.primary
         self.progress = self.lcd.bar
@@ -1122,8 +1127,7 @@ class MainWindow(QMainWindow):
             box_title = "Couldn't change the iPod"
             QMessageBox.warning(self, box_title, f"{error}\n\nNothing on the iPod was changed.")
 
-        self._run_job(text, work, finished, verb="Saving")
-        self.job.failed.connect(lambda error: failed(error))
+        self._run_job(text, work, finished, verb="Saving", on_failed=failed)  # one message, not two
 
     def _accepts_song_drop(self, key) -> bool:
         if isinstance(key, tuple) and key[0] == "ipodpl":
@@ -1937,20 +1941,45 @@ class MainWindow(QMainWindow):
         if self._editable_playlist(playlist):
             self._ipod_edit("Reordering…", lambda ipod, backup: manage.set_playlist_songs(ipod, playlist.id, order, backup))
             return
-        # A playlist Synclassic syncs: the library keeps the new order too, so the next sync keeps it.
+        # A playlist Synclassic syncs: you choose whether the library keeps the new order (then the
+        # next sync keeps it too) or it's only on the iPod until the next sync.
         from synclassic.ipod import sync
 
         path = self.library_path
+        keep = True
+        linked = sync.library_playlist_for(self.library, self.ipod, playlist.id) if self.ipod is not None else None
+        if linked is not None:
+            box = QMessageBox(QMessageBox.Icon.Question, "Change the Order",
+                              f"“{linked.name}” is synced by Synclassic. Keep this order from now on?", parent=self)
+            box.setInformativeText("Keep My Order: the next sync keeps it (new songs from Spotify go at the end).\n"
+                                   "Just on the iPod: the next sync puts back the playlist's own order.")
+            keep_button = box.addButton("Keep My Order", QMessageBox.ButtonRole.AcceptRole)
+            once_button = box.addButton("Just on the iPod", QMessageBox.ButtonRole.ActionRole)
+            box.addButton(QMessageBox.StandardButton.Cancel)
+            box.setDefaultButton(keep_button)
+            box.exec()
+            if box.clickedButton() not in (keep_button, once_button):
+                self._load_ipod_contents()  # put the list back as it is on the iPod
+                return
+            keep = box.clickedButton() is keep_button
 
         def reorder(ipod, backup):
             library = Library(path)
             try:
-                return sync.reorder_synced_playlist(library, ipod, playlist.id, order, backup).name
+                kept = sync.reorder_synced_playlist(library, ipod, playlist.id, order, backup, keep=keep)
+                return kept.name if kept is not None else None
             finally:
                 library.close()
 
-        self._ipod_edit("Reordering…", reorder, done_message=lambda name: f"Reordered “{name}” on the iPod and in "
-                        "your library (updating it from Spotify keeps your order).")
+        def done(name):
+            if name is not None:
+                return f"Reordered “{name}” on the iPod and in your library (the next sync keeps your order)."
+            if linked is not None:
+                return f"Reordered “{playlist.name}” on the iPod (the next sync puts back the playlist's order)."
+            return (f"Reordered “{playlist.name}” on the iPod. It's no longer in Synclassic, so the next full sync "
+                    "removes it from the iPod.")
+
+        self._ipod_edit("Reordering…", reorder, done_message=done)
 
     def _load_ipod_contents(self) -> None:
         """Read what's on the iPod (in the background), then show it in the source list."""
@@ -3183,6 +3212,28 @@ class MainWindow(QMainWindow):
         self.status_label.setText("Reading your iPod…")
         run_in_background(self, work, show, lambda error: (self.ipod_action.setEnabled(True), self._job_failed(error)))
 
+    def update_sync_menu(self) -> QMenu:
+        """What the Update & Sync button offers: nothing starts until one is picked."""
+        menu = QMenu(self)
+        plugged = self.ipod is not None
+        now = menu.addAction("Sync iPod Now")
+        now.setToolTip("Put what's already downloaded on the iPod (no Spotify check; shows what will change first)")
+        now.setEnabled(plugged)
+        now.triggered.connect(self.sync_action.trigger)
+        playlist = self._current_playlist()
+        if playlist is not None:
+            one = menu.addAction(f"Update && Sync “{playlist.name.replace('&', '&&')}”")
+            one.setToolTip("Check just this playlist, download what's new, then sync just it")
+            one.setEnabled(plugged)
+            one.triggered.connect(lambda: self.update_and_sync_playlist(playlist))
+        menu.addSeparator()
+        menu.addAction(self.update_sync_action)
+        if not plugged:
+            menu.addSeparator()
+            menu.addAction("Plug in your iPod to sync").setEnabled(False)
+        menu.setToolTipsVisible(True)
+        return menu
+
     def update_and_sync(self) -> None:
         if self.job is not None:
             return
@@ -3547,14 +3598,20 @@ class MainWindow(QMainWindow):
             return self.reader_bridge.read
         return None
 
-    def _run_job(self, text: str, work, on_done=None, verb: str = "Downloading") -> None:
+    def _run_job(self, text: str, work, on_done=None, verb: str = "Downloading", on_failed=None) -> None:
+        """`on_failed(error)`: shows the error itself (instead of the general "Something went wrong")."""
         self._progress_verb = verb
         self._set_busy(text)
-        self.job = run_in_background(
-            self, work,
-            lambda result: self._job_finished(result, on_done),
-            self._job_failed,
-        )
+
+        def failed(error: str) -> None:
+            if on_failed is None:
+                self._job_failed(error)
+                return
+            self.say(f"Error: {error}")
+            self._set_idle(f"Something went wrong: {error}")
+            on_failed(error)
+
+        self.job = run_in_background(self, work, lambda result: self._job_finished(result, on_done), failed)
         self.job.task.message.connect(self.say)
         self.job.task.progress.connect(self._progress)
         self.job.task.changed.connect(self.schedule_refresh)
