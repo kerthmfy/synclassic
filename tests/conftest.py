@@ -18,7 +18,9 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setenv("SYNCLASSIC_IPOD", str(tmp_path / "no-ipod-connected"))
     from synclassic import config
 
-    settings = config.Settings(music_dir=str(tmp_path / "Music"), download_pause=0, full_playlist_reader=False)
+    # The bars visualizer: MilkDrop needs a GPU web view (tests/test_milkdrop.py checks it separately).
+    settings = config.Settings(music_dir=str(tmp_path / "Music"), download_pause=0, full_playlist_reader=False,
+                               visualizer="bars")
     config.save_settings(settings)
     # Never look up real Spotify covers during tests.
     from synclassic.sources import spotify_public

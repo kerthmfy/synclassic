@@ -94,3 +94,36 @@ def analyse_samples(pcm: bytes, fps: int = FPS, bands: int = BANDS) -> Spectrum:
 
 def analyse(path: pathlib.Path, run=subprocess.run) -> Spectrum:
     return analyse_samples(decode(path, run))
+
+
+# --- the sound wave itself, for MilkDrop ---------------------------------------------------------
+
+WAVE_RATE = 44100
+WAVE_WINDOW = 1024  # samples MilkDrop (butterchurn) reads each frame
+WAVE_MAX_S = 20 * 60  # longer (podcasts, audiobooks): only the first 20 minutes move it
+
+
+@dataclass
+class Wave:
+    """A song as 8-bit mono samples (silence = 128), the way MilkDrop reads sound."""
+
+    samples: bytes
+    rate: int = WAVE_RATE
+
+    def window(self, ms: int, size: int = WAVE_WINDOW) -> bytes:
+        """The `size` samples ending at a moment of the song (silence before the start and after the end)."""
+        end = int(ms * self.rate / 1000)
+        start = end - size
+        before = min(size, max(0, -start))  # silence before the song starts
+        piece = self.samples[max(0, start):max(0, end)]
+        return b"\x80" * before + piece + b"\x80" * (size - before - len(piece))  # and after it ends
+
+
+def decode_wave(path: pathlib.Path, run=subprocess.run) -> Wave:
+    if run is subprocess.run and not shutil.which("ffmpeg"):
+        raise SpectrumError("The visualizer needs ffmpeg (brew install ffmpeg).")
+    result = run(["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(path), "-vn", "-t", str(WAVE_MAX_S),
+                  "-ac", "1", "-ar", str(WAVE_RATE), "-f", "u8", "-"], capture_output=True)
+    if result.returncode != 0 or not result.stdout:
+        raise SpectrumError(f"Couldn't read {path.name}.")
+    return Wave(result.stdout)

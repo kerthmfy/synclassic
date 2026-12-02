@@ -416,7 +416,12 @@ playing song's lyrics with the line being sung large and bright, scrolling along
 click a line to jump there. Timed lyrics come from LRCLIB (and are kept for next time); songs
 without timed lyrics show their plain lyrics.
 
-**Visualizer**: View → **Visualizer** (⌘T) shows bars that move with the playing song.
+**Visualizer**: View → **Visualizer** (⌘T). It plays MilkDrop, Winamp's classic visualizer:
+nearly 400 presets that change every 20 seconds and move with the song. → next, ← back, L to stay
+on one, F or a double-click for full screen. View → **Visualizer Style** switches to simple bars.
+MilkDrop needs WebGL 2; without it you get the bars. MilkDrop runs on
+[butterchurn](https://github.com/jberg/butterchurn) by Jordan Berg (MIT), with the presets from
+butterchurn-presets (MIT); each preset's name starts with the person who made it.
 
 **Appearance**: Settings → **Appearance**: Aqua (the original), Graphite (Apple's grey version),
 Midnight (dark), or Automatic (Midnight when macOS is in Dark Mode). It changes right away.

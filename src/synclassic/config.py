@@ -52,6 +52,8 @@ class Settings:
     full_playlist_reader: bool = True
     # "artist": Music/Artist/Album/Song.m4a   "playlist": <Playlist>/Artist - Song.m4a
     folder_layout: str = "artist"
+    # The visualizer: "milkdrop" (Winamp's MilkDrop presets) or "bars".
+    visualizer: str = "milkdrop"
     # Send the iPod's plays to Last.fm after each sync (when connected).
     scrobble_after_sync: bool = True
     # Measure each song's loudness so the iPod's Sound Check plays them at a similar volume.
@@ -119,6 +121,7 @@ SETTING_HELP = {
     "parallel_downloads": "How many songs download at once: 1, 2 or 3",
     "full_playlist_reader": "on/off: read public playlists over 100 songs from Spotify's web page",
     "folder_layout": "artist (Artist/Album/Song) or playlist (one folder per playlist)",
+    "visualizer": "milkdrop (Winamp's MilkDrop presets) or bars",
     "sound_check": "on/off: measure loudness so the iPod's Sound Check evens out volume",
     "lyrics": "on/off: put lyrics (from lrclib.net) inside downloaded songs",
     "song_info": "on/off: fill in genre and year from Deezer / Apple Music",
@@ -188,6 +191,10 @@ def set_setting(settings: Settings, key: str, value: str) -> None:
             raise ValueError("parallel_downloads must be 1, 2 or 3")
         settings.parallel_downloads = int(value)
         return
+    elif key == "visualizer":
+        value = value.lower()
+        if value not in ("milkdrop", "bars"):
+            raise ValueError("visualizer must be milkdrop or bars")
     elif key == "download_to":
         value = value.lower()
         if value not in ("mac", "both", "ipod"):

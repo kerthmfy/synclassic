@@ -1,0 +1,84 @@
+"""MilkDrop in the visualizer: the page's files, the sound it's fed, and falling back to the bars.
+(The drawing itself needs a GPU, so it's checked by hand in the real app, not here.)"""
+
+import base64
+import re
+import time
+
+import pytest
+
+from synclassic import config, spectrum
+from synclassic.gui.milkdrop import PAGE
+from tests.conftest import make_audio
+
+
+def test_the_page_and_everything_it_loads_are_there():
+    html = PAGE.read_text()
+    scripts = re.findall(r'<script src="([^"]+)"', html)
+    assert len(scripts) == 7
+    for name in scripts + ["LICENSE-butterchurn.txt", "LICENSE-butterchurn-presets.txt"]:
+        assert (PAGE.parent / name).is_file(), name
+    for function in ("function feed(", "function pause(", "function song(", "milkdropStatus"):
+        assert function in html
+
+
+def test_the_sound_at_a_moment_of_the_song(tmp_path):
+    wave = spectrum.decode_wave(make_audio(tmp_path / "tone.m4a", seconds=1))
+    assert wave.rate == 44100 and 40_000 < len(wave.samples) < 50_000
+    start = wave.window(0)
+    assert start == b"\x80" * 1024  # before the song: silence
+    middle = wave.window(500)
+    assert len(middle) == 1024 and max(middle) - min(middle) > 20  # a 440 Hz tone (ffmpeg makes it at 1/8 volume)
+    assert wave.window(10_000) == b"\x80" * 1024  # after it ends
+    edge = wave.window(10)  # 441 samples in: the rest of the window is silence before it
+    assert len(edge) == 1024 and edge[:500] == b"\x80" * 500
+
+
+@pytest.fixture
+def app():
+    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+    return QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+
+
+def test_milkdrop_in_the_window_and_back_to_the_bars(app, monkeypatch, tmp_path):
+    from synclassic.gui import milkdrop
+    from synclassic.gui.main_window import MainWindow
+    from synclassic.gui.player import PlayItem
+
+    started = []
+    monkeypatch.setattr(milkdrop.MilkdropView, "start", lambda self: started.append(True))  # no GPU in tests
+    settings = config.load_settings()
+    settings.visualizer = "milkdrop"
+    config.save_settings(settings)
+    song = make_audio(tmp_path / "song.m4a", seconds=2)
+    window = MainWindow()
+    try:
+        item = PlayItem(path=song, title="Song", artist="Artist", length_ms=2000)
+        monkeypatch.setattr(type(window.player), "current", property(lambda self: item))
+        panel = window.now_playing
+        window.visualizer_action.trigger()
+        assert panel.pages.currentWidget() is panel.milkdrop and started
+        deadline = time.monotonic() + 10
+        while panel.milkdrop.wave is None and time.monotonic() < deadline:
+            app.processEvents()
+        assert panel.milkdrop.wave is not None and panel.milkdrop.title == "Artist - Song"
+
+        # What the page is sent: the sound at the playing position.
+        sent = []
+        panel.milkdrop.ready = True
+        panel.milkdrop.page = type("Page", (), {"runJavaScript": lambda self, js, *a: sent.append(js)})()
+        panel.clock.set(500)
+        panel.clock.set_playing(True)
+        panel.milkdrop.tick()
+        (feed,) = [js for js in sent if js.startswith("feed(")]
+        sound = base64.b64decode(feed[6:-2])
+        assert len(sound) == 1024 and max(sound) - min(sound) > 20
+
+        # No WebGL 2 here: the bars instead, saying why.
+        panel.milkdrop.unsupported.emit("MilkDrop needs WebGL 2, which isn't available here.")
+        assert panel.pages.currentWidget() is panel.visualizer and "WebGL" in panel.visualizer.message
+
+        window.set_visualizer_style("bars")
+        assert config.load_settings().visualizer == "bars" and window.visualizer_styles["bars"].isChecked()
+    finally:
+        window.close()

@@ -265,6 +265,18 @@ class MainWindow(QMainWindow):
         view_menu = bar.addMenu("View")
         view_menu.addAction(self.karaoke_action)
         view_menu.addAction(self.visualizer_action)
+        style_menu = view_menu.addMenu("Visualizer Style")
+        from PySide6.QtGui import QActionGroup
+
+        group = QActionGroup(self)
+        self.visualizer_styles = {}
+        for value, text in (("milkdrop", "MilkDrop (Winamp)"), ("bars", "Bars")):
+            act = style_menu.addAction(text)
+            act.setCheckable(True)
+            act.setChecked(load_settings().visualizer == value)
+            act.triggered.connect(lambda _=False, v=value: self.set_visualizer_style(v))
+            group.addAction(act)
+            self.visualizer_styles[value] = act
         view_menu.addSeparator()
         view_menu.addAction(self.log_action)
         help_menu = bar.addMenu("Help")
@@ -2386,6 +2398,20 @@ class MainWindow(QMainWindow):
 
     # --- Lyrics (karaoke) and the Visualizer ----------------------------------------------------
 
+    def set_visualizer_style(self, value: str) -> None:
+        """MilkDrop or the bars (remembered); switches straight away when the visualizer is open."""
+        from synclassic.config import save_settings
+
+        settings = load_settings()
+        settings.visualizer = value
+        save_settings(settings)
+        self.visualizer_styles[value].setChecked(True)
+        if self.content.currentWidget() is self.now_playing and self.now_playing.mode == "visualizer":
+            self.now_playing.show_mode("visualizer")
+            self._load_now_playing(self.player.current)
+        if value == "milkdrop" and self.now_playing.milkdrop_failed:
+            self.say(f"MilkDrop: {self.now_playing.milkdrop_failed}")
+
     def _toggle_now_playing(self, mode: str) -> None:
         showing = self.content.currentWidget() is self.now_playing and self.now_playing.mode == mode
         if showing:
@@ -2435,6 +2461,19 @@ class MainWindow(QMainWindow):
 
             run_in_background(self, work, show,
                               lambda error: panel.lyrics_view.set_lyrics(None, f"Couldn't get lyrics: {error}"))
+        elif panel.uses_milkdrop():
+            panel.milkdrop.set_wave(None)
+
+            def work(task):
+                from synclassic import spectrum
+
+                return spectrum.decode_wave(item.path)
+
+            def show(result):
+                if getattr(self, "_now_playing_item", None) is item:
+                    panel.milkdrop.set_wave(result)
+
+            run_in_background(self, work, show, lambda error: self.say(f"Visualizer: {error}"))
         else:
             panel.visualizer.set_spectrum(None, "Listening…")
 

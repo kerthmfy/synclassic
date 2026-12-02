@@ -945,3 +945,17 @@ def test_quitting_waits_for_background_tasks(app):
     assert not workers.finish_running(0.2)  # still going: the app leaves without Qt's clean-up
     assert worker.wait(5000) and workers.finish_running(1)
     owner.deleteLater()
+
+
+def test_an_error_in_a_page_reply_doesnt_crash_the_app(capsys):
+    """PySide crashes the whole app if a web page's reply callback raises; page_reply prints it instead."""
+    from synclassic.gui.workers import page_reply
+
+    seen = []
+
+    def broken(value):
+        seen.append(value)
+        raise TypeError("cannot unpack")
+
+    page_reply(broken)(None)  # doesn't raise
+    assert seen == [None] and "cannot unpack" in capsys.readouterr().err

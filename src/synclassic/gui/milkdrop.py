@@ -1,0 +1,129 @@
+"""MilkDrop in the visualizer: Winamp's classic visualizer presets, drawn by butterchurn in a web view.
+
+The page (resources/milkdrop/index.html) only draws. The song plays in Synclassic's own player as
+always; this sends the page the sound wave at the playing position (decoded once, spectrum.Wave)
+about 30 times a second. The web view is made the first time MilkDrop is shown, and stops drawing
+while it's hidden. Without WebGL 2 the page says so, and the visualizer goes back to the bars.
+
+Keys in the visualizer: → or N next preset, ← or P the one before, Space next with a blend,
+L stay on this one, F or a double-click full screen (Esc leaves it).
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import pathlib
+
+from PySide6.QtCore import QTimer, QUrl, Signal
+from PySide6.QtWidgets import QStackedLayout, QWidget
+
+from synclassic.gui.workers import page_reply
+
+PAGE = pathlib.Path(__file__).parent / "resources" / "milkdrop" / "index.html"
+
+
+class MilkdropView(QWidget):
+    unsupported = Signal(str)  # the page can't draw here (no WebGL 2): the reason
+
+    def __init__(self, clock, parent=None):
+        super().__init__(parent)
+        self.clock = clock
+        self.wave = None
+        self.view = None
+        self.page = None
+        self.ready = False
+        self.title = ""
+        self._layout = QStackedLayout(self)
+        self._full_screen = None
+
+    # --- the web page ---------------------------------------------------------------------------
+
+    def start(self) -> None:
+        """Show it: make the page the first time, and let it draw."""
+        if self.view is None:
+            from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
+            from PySide6.QtWebEngineWidgets import QWebEngineView
+
+            # Its own off-the-record profile, owned by the page so Qt deletes the page first.
+            profile = QWebEngineProfile()
+            self.page = QWebEnginePage(profile, self)
+            profile.setParent(self.page)
+            settings = self.page.settings()
+            settings.setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, True)
+            settings.setAttribute(QWebEngineSettings.WebAttribute.FullScreenSupportEnabled, True)
+            settings.setAttribute(QWebEngineSettings.WebAttribute.WebGLEnabled, True)
+            self.page.fullScreenRequested.connect(self._full_screen_requested)
+            self.page.loadFinished.connect(self._loaded)
+            self.view = QWebEngineView(self)
+            self.view.setPage(self.page)
+            self._layout.addWidget(self.view)
+            self.page.load(QUrl.fromLocalFile(str(PAGE)))
+        elif self.ready:
+            self.page.runJavaScript("pause(false)")
+
+    def stop(self) -> None:
+        """Hidden: stop drawing (and leave full screen)."""
+        if self.ready:
+            self.page.runJavaScript("pause(true)")
+        if self._full_screen is not None:
+            self.page.triggerAction(self.page.WebAction.ExitFullScreen)
+
+    def _loaded(self, ok: bool) -> None:
+        if not ok:
+            self.unsupported.emit("The MilkDrop page didn't load.")
+            return
+        # The page sets up a moment after it's loaded; ask how it went.
+        QTimer.singleShot(300, lambda: self.page.runJavaScript("window.milkdropStatus", 0, page_reply(self._status)))
+
+    def _status(self, status) -> None:
+        if status == "ok":
+            self.ready = True
+            self.page.runJavaScript("pause(false)")
+            self._send_title()
+            self.view.setFocus()
+        elif status == "loading":
+            QTimer.singleShot(300, lambda: self.page.runJavaScript("window.milkdropStatus", 0, page_reply(self._status)))
+        else:
+            self.unsupported.emit("MilkDrop needs WebGL 2, which isn't available here.")
+
+    # --- the song -------------------------------------------------------------------------------
+
+    def set_song(self, title: str, artist: str) -> None:
+        self.title = " - ".join(part for part in (artist, title) if part)
+        self._send_title()
+
+    def set_wave(self, wave) -> None:
+        self.wave = wave
+
+    def _send_title(self) -> None:
+        if self.ready and self.title:
+            self.page.runJavaScript(f"song({json.dumps(self.title)})")
+
+    def tick(self) -> None:
+        """Send the sound at the playing position (silence when paused or before the song is read)."""
+        if not self.ready:
+            return
+        if self.wave is not None and self.clock.playing:
+            window = self.wave.window(self.clock.now())
+        else:
+            window = b"\x80" * 1024
+        self.page.runJavaScript(f"feed('{base64.b64encode(window).decode()}')")
+
+    # --- full screen ----------------------------------------------------------------------------
+
+    def _full_screen_requested(self, request) -> None:
+        request.accept()
+        if request.toggleOn():
+            self._full_screen = QWidget()
+            holder = QStackedLayout(self._full_screen)
+            self._layout.removeWidget(self.view)
+            holder.addWidget(self.view)
+            self._full_screen.showFullScreen()
+        elif self._full_screen is not None:
+            self._full_screen.layout().removeWidget(self.view)
+            self.view.setParent(self)
+            self._layout.addWidget(self.view)
+            self._full_screen.deleteLater()
+            self._full_screen = None
+        self.view.setFocus()

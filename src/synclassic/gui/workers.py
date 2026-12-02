@@ -94,6 +94,19 @@ def run_in_background(
 _RUNNING: set[Worker] = set()
 
 
+def page_reply(callback: Callable[[Any], None]) -> Callable[[Any], None]:
+    """For a web page's reply (QWebEnginePage.runJavaScript): an error in `callback` is printed instead
+    of passed on, because PySide crashes the whole app when a page-reply callback raises."""
+
+    def call(value):
+        try:
+            callback(value)
+        except Exception:
+            traceback.print_exc()
+
+    return call
+
+
 def finish_running(seconds: float = 10.0) -> bool:
     """When the app quits: ask every background task to stop and wait for them (up to `seconds` in
     all). True when none is left. Qt aborts the app ("quit unexpectedly") if a thread is still

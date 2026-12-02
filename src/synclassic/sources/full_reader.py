@@ -188,7 +188,9 @@ def _ReaderWindow(ref, expected_total, name, parent):  # noqa: N802 (built lazil
                 self.finish(None)
                 return
             self.busy = True
-            self.page.runJavaScript(CAPTURE_JS.replace("__SCROLL__", "true"), 0, self.captured)
+            from synclassic.gui.workers import page_reply
+
+            self.page.runJavaScript(CAPTURE_JS.replace("__SCROLL__", "true"), 0, page_reply(self.captured))
 
         def captured(self, raw) -> None:
             self.busy = False

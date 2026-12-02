@@ -324,27 +324,51 @@ class NowPlayingPanel(QWidget):
         self.clock = Clock()
         self.lyrics_view = LyricsView(self.clock)
         self.visualizer = Visualizer(self.clock)
+        from synclassic.gui.milkdrop import MilkdropView
+
+        self.milkdrop = MilkdropView(self.clock)
+        self.milkdrop_failed = ""  # why MilkDrop can't draw here (then the bars are shown)
+        self.milkdrop.unsupported.connect(self._milkdrop_unsupported)
         self.lyrics_view.seek_requested.connect(self.seek_requested)
         layout = QStackedLayout(self)
         layout.addWidget(self.lyrics_view)
         layout.addWidget(self.visualizer)
+        layout.addWidget(self.milkdrop)
         self.pages = layout
         self.mode = "lyrics"
         self.timer = QTimer(self)
         self.timer.setInterval(33)
         self.timer.timeout.connect(self._tick)
 
+    def uses_milkdrop(self) -> bool:
+        from synclassic.config import load_settings
+
+        return self.mode == "visualizer" and not self.milkdrop_failed and load_settings().visualizer == "milkdrop"
+
     def show_mode(self, mode: str) -> None:
         self.mode = mode
-        self.pages.setCurrentWidget(self.lyrics_view if mode == "lyrics" else self.visualizer)
+        if self.uses_milkdrop():
+            self.pages.setCurrentWidget(self.milkdrop)
+            self.milkdrop.start()
+        else:
+            self.milkdrop.stop()
+            self.pages.setCurrentWidget(self.lyrics_view if mode == "lyrics" else self.visualizer)
         self.timer.start()
 
     def stop(self) -> None:
         self.timer.stop()
+        self.milkdrop.stop()
+
+    def _milkdrop_unsupported(self, reason: str) -> None:
+        self.milkdrop_failed = reason
+        self.visualizer.message = reason
+        if self.mode == "visualizer":
+            self.show_mode("visualizer")  # the bars instead
 
     def set_song(self, title: str, artist: str, cover: QImage | None) -> None:
         self.lyrics_view.set_song(title, artist, cover)
         self.visualizer.set_song(title, artist, cover)
+        self.milkdrop.set_song(title, artist)
 
     def set_position(self, ms: int) -> None:
         self.clock.set(ms)
@@ -353,4 +377,7 @@ class NowPlayingPanel(QWidget):
         self.clock.set_playing(playing)
 
     def _tick(self) -> None:
-        (self.lyrics_view if self.mode == "lyrics" else self.visualizer).tick()
+        if self.pages.currentWidget() is self.milkdrop:
+            self.milkdrop.tick()
+        else:
+            (self.lyrics_view if self.mode == "lyrics" else self.visualizer).tick()
