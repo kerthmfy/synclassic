@@ -57,6 +57,10 @@ RELEASE = {"tag_name": "v9.1.0", "html_url": "https://github.com/kerthmfy/syncla
 def test_versions_compare_like_numbers():
     assert app_update.is_newer("v0.10.0", "0.9.9") and not app_update.is_newer("0.2.0", "0.2.0")
     assert app_update.parse_version("v1.2.3-beta") == (1, 2, 3) and app_update.parse_version("") == (0,)
+    # Betas: 0.2.8b1 is 0.2.8 not yet final. The final release is newer than its beta, never older.
+    assert app_update.parse_version("0.2.8b1") == (0, 2, 8)
+    assert app_update.is_newer("v0.2.8", "0.2.8b1") and not app_update.is_newer("v0.2.8-beta.1", "0.2.8")
+    assert app_update.is_newer("0.2.8b1", "0.2.7") and not app_update.is_newer("0.2.8b2", "0.2.8b1")
 
 
 def test_latest_release_and_the_daily_check(monkeypatch):

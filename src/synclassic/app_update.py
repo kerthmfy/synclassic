@@ -39,13 +39,21 @@ class Release:
 
 
 def parse_version(text: str) -> tuple[int, ...]:
-    """'v1.2.3' -> (1, 2, 3); pre-release suffixes are ignored."""
-    numbers = re.findall(r"\d+", (text or "").lstrip("vV").split("-")[0])
-    return tuple(int(n) for n in numbers[:4]) or (0,)
+    """'v1.2.3' -> (1, 2, 3); a beta suffix ('0.2.8b1', 'v0.2.8-beta.1') isn't part of the numbers."""
+    found = re.match(r"\d+(?:\.\d+)*", (text or "").strip().lstrip("vV"))
+    return tuple(int(n) for n in found.group(0).split(".")[:4]) if found else (0,)
+
+
+def is_beta(text: str) -> bool:
+    found = re.match(r"\d+(?:\.\d+)*", (text or "").strip().lstrip("vV"))
+    return bool(found) and bool(text.strip().lstrip("vV")[found.end():].strip("-. "))
 
 
 def is_newer(candidate: str, current: str = __version__) -> bool:
-    return parse_version(candidate) > parse_version(current)
+    """A release is newer when its numbers are higher, or the same as a beta you have."""
+    if parse_version(candidate) != parse_version(current):
+        return parse_version(candidate) > parse_version(current)
+    return is_beta(current) and not is_beta(candidate)
 
 
 def latest(get=None) -> Release | None:
