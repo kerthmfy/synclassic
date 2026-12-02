@@ -734,11 +734,15 @@ class StarRatingDelegate(QStyledItemDelegate):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.view = None
+        self.column = None
         self.hover = None  # (QPersistentModelIndex, x) of the rating the pointer is on
+        self.hover_row = None  # QPersistentModelIndex of the rating in the row the pointer is on
 
     def attach(self, view) -> None:
         self.view = view
         view.setMouseTracking(True)
+        view.viewport().setMouseTracking(True)  # the rows' area reports the pointer without a click
+        view.viewport().setAttribute(Qt.WidgetAttribute.WA_Hover, True)
         view.viewport().installEventFilter(self)
 
     def eventFilter(self, watched, event):  # noqa: N802
@@ -747,20 +751,30 @@ class StarRatingDelegate(QStyledItemDelegate):
         if self.view is None or not isValid(self.view):  # the list is gone (the app is closing)
             return False
         if watched is self.view.viewport():
-            if event.type() == QEvent.Type.MouseMove:
+            if event.type() in (QEvent.Type.MouseMove, QEvent.Type.HoverMove):
                 index = self.view.indexAt(event.position().toPoint())
                 rating = index.isValid() and self.view.itemDelegateForIndex(index) is self
-                self._hover_to((QPersistentModelIndex(index), event.position().x()) if rating else None)
-            elif event.type() == QEvent.Type.Leave:
-                self._hover_to(None)
+                column = self._column()
+                row = index.siblingAtColumn(column) if index.isValid() and column is not None else QModelIndex()
+                self._hover_to((QPersistentModelIndex(index), event.position().x()) if rating else None,
+                               QPersistentModelIndex(row) if row.isValid() else None)
+            elif event.type() in (QEvent.Type.Leave, QEvent.Type.HoverLeave):
+                self._hover_to(None, None)
         return False
 
-    def _hover_to(self, hover) -> None:
-        old = self.hover
-        self.hover = hover
-        for item in (old, hover):
-            if item is not None and item[0].isValid():
-                self.view.viewport().update(self.view.visualRect(QModelIndex(item[0])))
+    def _column(self) -> int | None:
+        """Which column is the Rating column (looked up once the list has its model)."""
+        if self.column is None and self.view.model() is not None:
+            self.column = next((c for c in range(self.view.model().columnCount())
+                                if self.view.itemDelegateForColumn(c) is self), None)
+        return self.column
+
+    def _hover_to(self, hover, row) -> None:
+        old, old_row = self.hover, self.hover_row
+        self.hover, self.hover_row = hover, row
+        for index in (old and old[0], hover and hover[0], old_row, row):
+            if index is not None and index.isValid():
+                self.view.viewport().update(self.view.visualRect(QModelIndex(index)))
 
     def stars_at(self, x: float, rect) -> int:
         return max(0, min(5, math.ceil((x - rect.left() - self.LEFT) / self.STAR)))
@@ -774,10 +788,11 @@ class StarRatingDelegate(QStyledItemDelegate):
         stars = int(index.data(STARS_ROLE) or 0)
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
         pointing = self.hover is not None and self.hover[0] == QPersistentModelIndex(index)
+        on_row = self.hover_row is not None and self.hover_row == QPersistentModelIndex(index)
         if pointing:
             stars = self.stars_at(self.hover[1], option.rect)  # what a click here would give
         dot = option.palette.highlightedText().color() if selected else option.palette.text().color()
-        dot.setAlpha(140 if selected or pointing else 70)  # a faint dot where each star can go
+        dot.setAlpha(150 if selected or pointing or on_row else 70)  # a faint dot where each star can go
         painter.save()
         painter.setClipRect(option.rect)  # never over the next column, however narrow
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)

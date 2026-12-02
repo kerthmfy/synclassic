@@ -74,6 +74,17 @@ def test_click_the_stars(tmp_path, monkeypatch):
     assert window.stars.hover is not None and window.stars.stars_at(window.stars.hover[1], cell) == 3
     window.stars.eventFilter(window.table.viewport(), QEvent(QEvent.Type.Leave))
     assert window.stars.hover is None
+    # Just pointing, no click: the rows' area reports the pointer, and hover events work too.
+    from PySide6.QtGui import QHoverEvent
+
+    assert window.table.viewport().hasMouseTracking()
+    hover = QHoverEvent(QEvent.Type.HoverMove, spot, spot, QPointF(-1, -1))
+    QtWidgets.QApplication.sendEvent(window.table.viewport(), hover)
+    assert window.stars.hover is not None and window.stars.stars_at(window.stars.hover[1], cell) == 3
+    # Pointing anywhere on a song's row gets its rating ready (no click needed).
+    name = window.table.visualRect(window.table.model().index(1, 1)).center()
+    QtWidgets.QApplication.sendEvent(window.table.viewport(), QHoverEvent(QEvent.Type.HoverMove, QPointF(name), QPointF(name), QPointF(-1, -1)))
+    assert window.stars.hover is None and window.stars.hover_row.row() == 1 and window.stars.hover_row.column() == 7
     app.processEvents()
     window.close()
 
