@@ -127,10 +127,8 @@ class SettingsDialog(QDialog):
 
         self.apple_aac = QCheckBox("No squeaks: re-encode downloaded songs with Apple's AAC encoder for the iPod")
         self.apple_aac.setChecked(self.settings.apple_aac)
-        self.apple_aac.setToolTip("Apple's iPod firmware plays YouTube's AAC with loud squeaks now and then. With "
-                                  "this on, each such song is re-encoded once (256 kbps, Apple's encoder) on its way "
-                                  "to the iPod; your Mac's copy isn't changed. Songs already on the iPod: "
-                                  "iPod → Fix Squeaky Songs….")
+        self.apple_aac.setToolTip("Some iPods squeak on YouTube's audio. Songs go through Apple's encoder on the way "
+                                  "to the iPod. Your Mac's copy isn't changed.")
         form.addRow("", self.apple_aac)
         self.sound_check = QCheckBox("Sound Check: measure each song's loudness so the iPod plays them evenly")
         self.sound_check.setChecked(self.settings.sound_check)

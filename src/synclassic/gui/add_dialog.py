@@ -82,9 +82,8 @@ class AddDialog(QDialog):
         self.link.textChanged.connect(self._update_ok)
         link_layout.addWidget(self.link)
         hint = QLabel(
-            "In each app: Share → Copy link. Without logging in, Spotify shares the first 100 songs "
-            "of a playlist; log in (Settings) to read all songs of playlists you own. Deezer, YouTube Music "
-            "and SoundCloud playlists need to be public (or unlisted). Other services: see the README."
+            "In the app: Share → Copy link. Public playlists work without logging in.\n"
+            "Apple Music or Tidal? Export the playlist as a CSV file and use File or Folder."
         )
         hint.setWordWrap(True)
         hint.setStyleSheet("color: palette(placeholder-text);")
@@ -135,12 +134,9 @@ class AddDialog(QDialog):
         file_row.addWidget(choose_folder)
         file_layout.addLayout(file_row)
         file_hint = QLabel(
-            "• .m3u8 / .m3u: songs that are already on your Mac are used as they are; the rest are downloaded.\n"
-            "• .csv from Exportify or TuneMyMusic: a file with several playlists adds each of them.\n"
-            "• Music files (FLAC, MP3, WAV, ALAC, DSD and more): you pick which playlist they go in next. "
-            "They stay where they are.\n"
-            "• A folder: all the music in it (subfolders too) as one playlist, FLAC included. Nothing is "
-            "downloaded and your files aren't changed; new files in it are picked up at each Update."
+            "• A playlist file (.m3u8 or .csv).\n"
+            "• Music files: you pick the playlist next. They stay where they are.\n"
+            "• A folder: all the music in it becomes one playlist."
         )
         file_hint.setWordWrap(True)
         file_hint.setStyleSheet("color: palette(placeholder-text);")

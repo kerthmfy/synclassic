@@ -32,9 +32,7 @@ class ReportDialog(QDialog):
         self.description.setPlaceholderText("e.g. I pressed Sync and it stopped at song 12 with an error…")
         self.description.setFixedHeight(90)
         layout.addWidget(self.description)
-        note = QLabel("The report below has the versions, settings, iPod details and the end of the activity log, "
-                      "with passwords, keys, tokens, e-mail addresses and your user name taken out. Read it "
-                      "first: nothing is sent unless you send it.")
+        note = QLabel("Passwords, keys and your name are taken out. Nothing is sent unless you send it.")
         note.setWordWrap(True)
         note.setProperty("role", "dim")
         layout.addWidget(note)

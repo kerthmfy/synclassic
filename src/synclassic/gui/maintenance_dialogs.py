@@ -125,9 +125,8 @@ class BackupsDialog(QDialog):
         self.resize(560, 360)
         layout = QVBoxLayout(self)
         explain = QLabel(
-            "Synclassic backs up your iPod's music and artwork databases before every sync, and before the first "
-            "change each session. The last 10 are kept. Restoring puts that version back (and backs up the "
-            "current one first, so it can be undone). Songs whose files were deleted since can't come back."
+            "Your iPod's database is backed up before every sync. The last 10 are kept. Restoring one backs up "
+            "the current one first, so you can undo it. Songs deleted since then won't come back."
         )
         explain.setWordWrap(True)
         layout.addWidget(explain)

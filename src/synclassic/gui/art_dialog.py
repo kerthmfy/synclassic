@@ -52,10 +52,7 @@ class ArtFixDialog(QDialog):
         self.setWindowTitle("Fix Album Art")
         self.resize(760, 560)
         layout = QVBoxLayout(self)
-        intro = QLabel("Albums on your iPod (and songs on this Mac) with no cover, or a small one that looks "
-                       "pixelated. Sharp covers "
-                       "are looked up (the album's Spotify cover, then Deezer, then Apple Music); compare and "
-                       "choose which to put on.")
+        intro = QLabel("Albums with no cover, or a blurry one. Pick a sharp one to put on.")
         intro.setWordWrap(True)
         layout.addWidget(intro)
         row = QHBoxLayout()

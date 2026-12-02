@@ -61,9 +61,8 @@ class AddSongsDialog(QDialog):
         self.setWindowTitle("Add Songs")
         self.setMinimumSize(760, 420)
         layout = QVBoxLayout(self)
-        intro = QLabel("Your files stay where they are: nothing is copied, downloaded or changed. Songs Synclassic "
-                       "already has are marked, so nothing ends up twice. Double-click a name, artist or album to "
-                       "change it.")
+        intro = QLabel("Your files stay where they are. Songs Synclassic already has are marked, so nothing "
+                       "ends up twice. Double-click a name to change it.")
         intro.setWordWrap(True)
         layout.addWidget(intro)
 

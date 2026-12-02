@@ -570,9 +570,8 @@ class MainWindow(QMainWindow):
         rows = QVBoxLayout(steps)
         rows.setContentsMargins(0, 0, 0, 0)
         rows.setSpacing(8)
-        for number, text in ((1, "<b>Add</b> a playlist: paste a Spotify link, pick from your Spotify account, "
-                                 "or import an .m3u8 / .csv file."),
-                             (2, "<b>Update</b>: Synclassic finds each song and downloads it, with its cover and lyrics."),
+        for number, text in ((1, "<b>Add</b> a playlist: paste its link."),
+                             (2, "<b>Update</b>: every song gets downloaded, with its cover and lyrics."),
                              (3, "<b>Sync</b>: plug in your iPod and click Update &amp; Sync.")):
             row = QHBoxLayout()
             badge = QLabel(str(number))
@@ -1647,13 +1646,10 @@ class MainWindow(QMainWindow):
             return
         answer = QMessageBox.question(
             self, "Fix Squeaky Songs",
-            "Apple's iPod firmware plays AAC from YouTube (and from most download tools) with loud squeaks now and "
-            "then. Synclassic can re-encode those songs on the iPod with Apple's own AAC encoder (256 kbps), "
-            "which plays clean.\n\nIt checks every song first, then fixes them a few at a time (about 2 seconds "
-            "each). Each stays the same song: play counts, ratings, playlists and covers stay, and the iPod is "
-            "backed up first. You can stop any time; songs fixed so far stay fixed.\n\nA song whose file is "
-            "damaged gets a fresh copy from YouTube Music instead (only a confident match), in the same place."
-            "\n\nFix them now?")
+            "If songs on your iPod squeak now and then, this re-encodes them with Apple's own encoder, which "
+            "plays clean. Play counts, ratings and playlists stay, and the iPod is backed up first. You can stop "
+            "any time.\n\nA song whose file is damaged gets a fresh copy from YouTube Music instead.\n\n"
+            "Fix them now?")
         if answer != QMessageBox.StandardButton.Yes:
             return
 
@@ -1702,9 +1698,8 @@ class MainWindow(QMainWindow):
         minutes = max(1, round(count * 0.5 / 60))
         answer = QMessageBox.question(
             self, "Sound Check",
-            f"Measure the loudness of {count} songs on the iPod that don't have Sound Check yet? This reads each "
-            f"file once (about {minutes} min); you can stop any time and keep what was measured.\n\n"
-            "Turn Sound Check on on the iPod too: Settings → Sound Check.")
+            f"Measure the loudness of {count} songs so they all play at the same volume? About {minutes} min.\n\n"
+            "Then turn it on on the iPod: Settings → Sound Check.")
         if answer != QMessageBox.StandardButton.Yes:
             return
         make_backup = ipod.root not in self._backed_up
@@ -1956,8 +1951,8 @@ class MainWindow(QMainWindow):
         if linked is not None:
             box = QMessageBox(QMessageBox.Icon.Question, "Change the Order",
                               f"“{linked.name}” is synced by Synclassic. Keep this order from now on?", parent=self)
-            box.setInformativeText("Keep My Order: the next sync keeps it (new songs in the playlist go at the end).\n"
-                                   "Just on the iPod: the next sync puts back the playlist's own order.")
+            box.setInformativeText("Keep My Order: the next sync keeps it.\n"
+                                   "Just on the iPod: the next sync puts the old order back.")
             keep_button = box.addButton("Keep My Order", QMessageBox.ButtonRole.AcceptRole)
             once_button = box.addButton("Just on the iPod", QMessageBox.ButtonRole.ActionRole)
             box.addButton(QMessageBox.StandardButton.Cancel)

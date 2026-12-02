@@ -72,10 +72,8 @@ class SetupAssistant(QDialog):
         outer.addWidget(self.pages, 1)
 
         page, layout = _page("Welcome to Synclassic",
-                             "Synclassic puts your playlists on your iPod: from Spotify links, your Spotify "
-                             "account, playlist files, or folders of your own music. It finds each song, downloads "
-                             "it with its album art and lyrics, and syncs everything to the iPod, which it can "
-                             "also browse, fix up and back up.<br><br>A few quick questions, then you're set.")
+                             "Synclassic puts your playlists on your iPod, with covers and lyrics."
+                             "<br><br>A few quick questions and you're set.")
         layout.addStretch(1)
         self.pages.addWidget(page)
 
@@ -132,8 +130,7 @@ class SetupAssistant(QDialog):
         self.updates = QCheckBox("Tell me when there's a new version of Synclassic (checks GitHub once a day)")
         self.updates.setChecked(self.settings.check_updates)
         layout.addWidget(self.updates)
-        tips = QLabel("Next: press <b>+</b> to add a playlist, and plug in your iPod. Last.fm, your Spotify login "
-                      "and more are in Settings.")
+        tips = QLabel("Next: press <b>+</b> to add a playlist, then plug in your iPod.")
         tips.setWordWrap(True)
         tips.setTextFormat(Qt.TextFormat.RichText)
         layout.addSpacing(12)

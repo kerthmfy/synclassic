@@ -8,7 +8,7 @@ a site changes its look:
   download songs and which is kept up to date for these sites.
 
 Each song is then found and downloaded like a Spotify song (matched on YouTube Music by artist,
-title and length). Tidal and Apple Music aren't here: see the README ("Other music services").
+title and length). Tidal and Apple Music aren't here: see GUIDE.md ("Other music services").
 """
 
 from __future__ import annotations
