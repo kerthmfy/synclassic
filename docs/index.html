@@ -119,11 +119,55 @@
     text-align: center;
   }
 
+  .feature { display: flex; gap: 32px; align-items: center; padding: 30px 40px; border-top: 1px solid #e3e3e3; }
+  .feature.flip { flex-direction: row-reverse; }
+  .feature .text { flex: 0 0 300px; }
+  .feature .text p { margin: 0 0 8px; }
+  .feature .pic { flex: 1; min-width: 0; }
+  .win {
+    border: 1px solid #8f8f8f;
+    border-radius: 6px 6px 3px 3px;
+    overflow: hidden;
+    box-shadow: 0 5px 16px rgba(0,0,0,.28);
+    background: #e8e8e8;
+  }
+  .win .bar {
+    height: 22px;
+    background: linear-gradient(#ebebeb, #c3c3c3);
+    border-bottom: 1px solid #8f8f8f;
+    font-size: 12px;
+    line-height: 22px;
+    text-align: center;
+    color: #333;
+    text-shadow: 0 1px 0 rgba(255,255,255,.7);
+    position: relative;
+  }
+  .win .bar i {
+    position: absolute;
+    top: 5px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    border: 1px solid rgba(0,0,0,.35);
+    box-sizing: border-box;
+  }
+  .win .bar i:nth-child(1) { left: 8px; background: radial-gradient(circle at 50% 35%, #ffb3ab, #e0443a 70%); }
+  .win .bar i:nth-child(2) { left: 26px; background: radial-gradient(circle at 50% 35%, #ffe3a6, #e0a21f 70%); }
+  .win .bar i:nth-child(3) { left: 44px; background: radial-gradient(circle at 50% 35%, #c9f2b3, #4ea52f 70%); }
+  .win img { display: block; width: 100%; }
+  .ipod { max-width: 190px; margin: 0 auto; display: block; filter: drop-shadow(0 5px 10px rgba(0,0,0,.3)); }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px 28px; }
+  .grid b { display: block; color: #222; }
+  .version { font-size: 11px; color: #888; margin: 4px 0 0; }
+
   @media (max-width: 920px) {
     .nav, .page { margin-left: 16px; margin-right: 16px; }
   }
   @media (max-width: 640px) {
     .cols { flex-direction: column; gap: 20px; }
+    .feature, .feature.flip { flex-direction: column; padding: 22px 20px; gap: 16px; }
+    .feature .text { flex: none; }
+    .grid { grid-template-columns: 1fr; }
     .section { padding: 22px 20px; }
     .nav a { font-size: 12px; }
     .nav a.wide { display: none; }
@@ -136,6 +180,7 @@
 <div class="nav">
   <a href="#">Synclassic</a>
   <a href="#download">Download</a>
+  <a class="wide" href="#features">Features</a>
   <a class="wide" href="#needs">What you need</a>
   <a href="https://github.com/kerthmfy/synclassic#readme">Guide</a>
   <a href="https://github.com/kerthmfy/synclassic">GitHub</a>
@@ -148,15 +193,77 @@
     <p class="tagline">Your playlists, on your iPod.</p>
     <a class="button" id="download" href="https://github.com/kerthmfy/synclassic/releases/latest">Download for Mac</a>
     <p class="small">Free. Mac with Apple silicon, macOS 14.4 or later.</p>
+    <p class="version">Version 0.2.5 &middot; <a href="https://github.com/kerthmfy/synclassic/releases/tag/v0.2.5">What's new</a></p>
   </div>
 
   <div class="shot"><img src="banner/window.png" alt="The Synclassic window"></div>
 
   <div class="section">
     <h2>What it does</h2>
-    <p>It reads your playlists (Spotify links, your Spotify account, <code>.m3u8</code> files, CSV exports or
-    folders of your own music), finds each song on YouTube Music, downloads it as an M4A or MP3 file with its
-    cover and lyrics, and syncs it all to your iPod. Run it again and it only does what's new.</p>
+    <p>It reads your playlists (Spotify, Deezer, YouTube Music and SoundCloud links, your Spotify account,
+    <code>.m3u8</code> files, CSV exports, folders of your own music or songs you already have), finds each
+    song on YouTube Music, downloads it as an M4A or MP3 file with its cover and lyrics, and syncs it all to
+    your iPod. Run it again and it only does what's new.</p>
+  </div>
+
+  <div class="feature" id="features">
+    <div class="text">
+      <h2>No iTunes. No Finder.</h2>
+      <p>Synclassic writes the iPod's own music database itself, the way iTunes did. Your playlists,
+      album art, play counts and ratings all show up on the iPod like they always have.</p>
+      <p>Before it writes anything it checks it can read your iPod back byte for byte, and it keeps a
+      backup of the database every time.</p>
+    </div>
+    <div class="pic"><img class="ipod" src="banner/ipod.png" alt="An iPod showing its Playlists menu"></div>
+  </div>
+
+  <div class="feature flip">
+    <div class="text">
+      <h2>See every change first</h2>
+      <p>Before a sync, you see what happens to each playlist: new, updated, or untouched, and how much
+      space is left after.</p>
+      <p>If a sync would only add songs, it just goes. If it would remove anything, it asks you first.</p>
+    </div>
+    <div class="pic"><div class="win"><div class="bar"><i></i><i></i><i></i>Sync &ldquo;iPod&rdquo;</div>
+      <img src="shots/sync-preview.png" alt="The sync preview: one playlist updated, one new on the iPod, one with no changes"></div></div>
+  </div>
+
+  <div class="feature">
+    <div class="text">
+      <h2>Songs you already have</h2>
+      <p>Add music from your Mac or an external drive straight into any playlist. Your files stay where
+      they are, untouched.</p>
+      <p>Each song is checked against your library first, so nothing ends up twice, and a song you own
+      is never downloaded again.</p>
+    </div>
+    <div class="pic"><div class="win"><div class="bar"><i></i><i></i><i></i>Add Songs</div>
+      <img src="shots/add-songs.png" alt="Add Songs: one song uses your file instead of a download, one is already in Synclassic"></div></div>
+  </div>
+
+  <div class="feature flip">
+    <div class="text">
+      <h2>Paste a link</h2>
+      <p>Spotify, Deezer, YouTube Music or SoundCloud: copy a playlist, album or song link and paste it.
+      No account needed for public playlists.</p>
+      <p>Somewhere else? Export it as a CSV file and add that.</p>
+    </div>
+    <div class="pic"><div class="win"><div class="bar"><i></i><i></i><i></i>Add Playlists</div>
+      <img src="shots/add-link.png" alt="Add Playlists with a Deezer link pasted in"></div></div>
+  </div>
+
+  <div class="section">
+    <h2>And also</h2>
+    <div class="grid">
+      <div><b>No squeaks</b>YouTube's AAC makes the iPod squeak. Songs are re-encoded with Apple's own encoder on the way.</div>
+      <div><b>Your order</b>Drag songs into the order you want. It stays when the playlist updates.</div>
+      <div><b>FLAC and hi-res</b>Converted to Apple Lossless for the iPod. Your files aren't changed.</div>
+      <div><b>Lyrics</b>On the iPod, and karaoke-style in the app while a song plays.</div>
+      <div><b>Last.fm</b>What you play on the iPod is scrobbled at the next sync.</div>
+      <div><b>On-The-Go</b>Playlists made on the iPod come back as playlists, even in Spotify.</div>
+      <div><b>Sound Check</b>Every song at the same volume.</div>
+      <div><b>Podcasts</b>Subscribe, and new episodes go on the iPod.</div>
+      <div><b>Rockbox</b>Works with Rockbox as well as Apple's firmware.</div>
+    </div>
   </div>
 
   <div class="section" id="needs">
