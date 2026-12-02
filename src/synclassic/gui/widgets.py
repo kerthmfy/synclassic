@@ -5,7 +5,20 @@ from __future__ import annotations
 
 import math
 
-from PySide6.QtCore import QElapsedTimer, QEvent, QPointF, QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal
+from PySide6.QtCore import (
+    QElapsedTimer,
+    QEvent,
+    QModelIndex,
+    QPersistentModelIndex,
+    QPointF,
+    QRect,
+    QRectF,
+    QSize,
+    Qt,
+    QTimer,
+    QVariantAnimation,
+    Signal,
+)
 from PySide6.QtGui import (
     QColor,
     QFont,
@@ -708,13 +721,48 @@ STARS_ROLE = Qt.ItemDataRole.UserRole + 20  # a song's rating, 0-5 stars
 
 
 class StarRatingDelegate(QStyledItemDelegate):
-    """The Rating column, like iTunes: filled stars, faint dots on the selected row, and a click sets
-    the rating (on the first star's left edge, or the same star again: no rating). Emits
-    `rated(index, stars)`; the list's owner saves it."""
+    """The Rating column, like iTunes: golden stars. Pointing at a song's rating shows what a click
+    would give (filled stars up to the pointer, dots for the rest); the click sets exactly that, and
+    the same rating again takes it off. Emits `rated(index, stars)`; the list's owner saves it.
+    `attach(view)` once, so it follows the pointer."""
 
     rated = Signal(object, int)
-    STAR = 12  # px per star
+    STAR = 13  # px per star
     LEFT = 6
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.view = None
+        self.hover = None  # (QPersistentModelIndex, x) of the rating the pointer is on
+
+    def attach(self, view) -> None:
+        self.view = view
+        view.setMouseTracking(True)
+        view.viewport().installEventFilter(self)
+
+    def eventFilter(self, watched, event):  # noqa: N802
+        from shiboken6 import isValid
+
+        if self.view is None or not isValid(self.view):  # the list is gone (the app is closing)
+            return False
+        if watched is self.view.viewport():
+            if event.type() == QEvent.Type.MouseMove:
+                index = self.view.indexAt(event.position().toPoint())
+                rating = index.isValid() and self.view.itemDelegateForIndex(index) is self
+                self._hover_to((QPersistentModelIndex(index), event.position().x()) if rating else None)
+            elif event.type() == QEvent.Type.Leave:
+                self._hover_to(None)
+        return False
+
+    def _hover_to(self, hover) -> None:
+        old = self.hover
+        self.hover = hover
+        for item in (old, hover):
+            if item is not None and item[0].isValid():
+                self.view.viewport().update(self.view.visualRect(QModelIndex(item[0])))
+
+    def stars_at(self, x: float, rect) -> int:
+        return max(0, min(5, math.ceil((x - rect.left() - self.LEFT) / self.STAR)))
 
     def paint(self, painter: QPainter, option, index) -> None:
         background = QStyleOptionViewItem(option)
@@ -724,21 +772,24 @@ class StarRatingDelegate(QStyledItemDelegate):
         style.drawControl(QStyle.ControlElement.CE_ItemViewItem, background, painter, background.widget)
         stars = int(index.data(STARS_ROLE) or 0)
         selected = bool(option.state & QStyle.StateFlag.State_Selected)
-        if not stars and not selected:
+        pointing = self.hover is not None and self.hover[0] == QPersistentModelIndex(index)
+        if pointing:
+            stars = self.stars_at(self.hover[1], option.rect)  # what a click here would give
+        if not stars and not (selected or pointing):
             return
-        color = option.palette.highlightedText().color() if selected else option.palette.text().color()
+        dot = option.palette.highlightedText().color() if selected else option.palette.text().color()
+        dot.setAlpha(120)
         painter.save()
-        font = QFont(option.font)
-        font.setPixelSize(11)
-        painter.setFont(font)
-        for n in range(5 if selected else stars):  # the empty dots only on the selected row
-            cell = QRectF(option.rect.left() + self.LEFT + n * self.STAR, option.rect.top(), self.STAR, option.rect.height())
-            painter.setPen(color if n < stars else QColor(color.red(), color.green(), color.blue(), 110))
-            painter.drawText(cell, Qt.AlignmentFlag.AlignCenter, "★" if n < stars else "·")
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        for n in range(5):
+            center = QPointF(option.rect.left() + self.LEFT + n * self.STAR + self.STAR / 2, option.rect.center().y())
+            if n < stars:
+                _golden_star(painter, center, 5.6)
+            elif selected or pointing:
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.setBrush(dot)
+                painter.drawEllipse(center, 1.3, 1.3)
         painter.restore()
-
-    def stars_at(self, x: float, rect) -> int:
-        return max(0, min(5, math.ceil((x - rect.left() - self.LEFT) / self.STAR)))
 
     def editorEvent(self, event, model, option, index):  # noqa: N802
         if event.type() == QEvent.Type.MouseButtonRelease and event.button() == Qt.MouseButton.LeftButton:
@@ -752,6 +803,29 @@ class StarRatingDelegate(QStyledItemDelegate):
     def sizeHint(self, option, index):  # noqa: N802
         size = super().sizeHint(option, index)
         return QSize(self.LEFT * 2 + 5 * self.STAR, size.height())
+
+
+def _golden_star(painter: QPainter, center: QPointF, radius: float) -> None:
+    """A glossy gold star: a warm gradient, a darker edge and a light shine on the upper half."""
+    path = QPainterPath()
+    for point in range(10):
+        r = radius if point % 2 == 0 else radius * 0.45
+        angle = math.radians(-90 + point * 36)
+        spot = QPointF(center.x() + r * math.cos(angle), center.y() + r * math.sin(angle))
+        path.moveTo(spot) if point == 0 else path.lineTo(spot)
+    path.closeSubpath()
+    fill = QLinearGradient(center.x(), center.y() - radius, center.x(), center.y() + radius)
+    fill.setColorAt(0, QColor("#fff2a8"))
+    fill.setColorAt(0.45, QColor("#ffc928"))
+    fill.setColorAt(1, QColor("#d98a00"))
+    painter.setPen(QPen(QColor("#9a6200"), 0.8))
+    painter.setBrush(fill)
+    painter.drawPath(path)
+    shine = QPainterPath()
+    shine.addEllipse(QPointF(center.x(), center.y() - radius * 0.45), radius * 0.55, radius * 0.32)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor(255, 255, 255, 110))
+    painter.drawPath(shine.intersected(path))
 
 
 # --- the iPod illustration ---------------------------------------------------------------------

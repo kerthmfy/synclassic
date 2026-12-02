@@ -171,6 +171,7 @@ class SongTable(QTableView):
         self.source = SongsModel(self)
         self.stars = StarRatingDelegate(self)
         self.setItemDelegateForColumn(COLUMNS.index("Rating"), self.stars)
+        self.stars.attach(self)
         self.proxy = SongFilter(self)
         self.proxy.setSourceModel(self.source)
         self.setModel(self.proxy)

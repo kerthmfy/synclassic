@@ -39,8 +39,8 @@ def test_click_the_stars(tmp_path, monkeypatch):
     from synclassic.gui.widgets import STARS_ROLE, StarRatingDelegate
 
     delegate = StarRatingDelegate()
-    rect = QRect(100, 0, 76, 20)
-    assert [delegate.stars_at(x, rect) for x in (100, 107, 118, 131, 160, 175)] == [0, 1, 1, 3, 5, 5]
+    rect = QRect(100, 0, 80, 20)
+    assert [delegate.stars_at(x, rect) for x in (100, 107, 119, 133, 160, 175)] == [0, 1, 1, 3, 5, 5]
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
     library_with(tmp_path, {"Mix": [song(1), song(2), song(3)]}).close()
@@ -59,6 +59,21 @@ def test_click_the_stars(tmp_path, monkeypatch):
     assert window.library.ratings_for_ipod() == {ids[0]: 4, ids[1]: 2, ids[2]: 2}  # for the next sync
     window.refresh()
     assert [window.table.topLevelItem(i).data(7, STARS_ROLE) for i in range(3)] == [4, 2, 2]
+
+    # Pointing at a rating previews it (the click then gives exactly that); leaving clears it.
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+
+    window.show()
+    app.processEvents()
+    cell = window.table.visualRect(window.table.model().index(0, 7))
+    spot = QPointF(cell.left() + 6 + 13 * 2.5, cell.center().y())  # on the third star
+    move = QMouseEvent(QEvent.Type.MouseMove, spot, spot, Qt.MouseButton.NoButton, Qt.MouseButton.NoButton,
+                       Qt.KeyboardModifier.NoModifier)
+    window.stars.eventFilter(window.table.viewport(), move)
+    assert window.stars.hover is not None and window.stars.stars_at(window.stars.hover[1], cell) == 3
+    window.stars.eventFilter(window.table.viewport(), QEvent(QEvent.Type.Leave))
+    assert window.stars.hover is None
     app.processEvents()
     window.close()
 
