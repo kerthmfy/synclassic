@@ -918,3 +918,30 @@ def test_sync_preview_window_replace_anyway_and_not_found(app, monkeypatch, tmp_
         assert window.current_key == ATTENTION
     finally:
         window.close()
+
+
+def test_quitting_waits_for_background_tasks(app):
+    """Qt aborts the app if a thread still runs while Python shuts down: quitting waits for them."""
+    import time
+
+    from synclassic.gui import workers
+
+    owner = QtWidgets.QWidget()
+
+    def short(task):
+        time.sleep(0.3)
+
+    def stubborn(task):  # ignores Stop for a while, like a slow network answer
+        time.sleep(1.5)
+
+    def polite(task):
+        while not task.should_stop():
+            time.sleep(0.02)
+
+    for work in (short, polite):
+        workers.run_in_background(owner, work)
+    assert workers.finish_running(5)  # the polite one stops when asked
+    worker = workers.run_in_background(owner, stubborn)
+    assert not workers.finish_running(0.2)  # still going: the app leaves without Qt's clean-up
+    assert worker.wait(5000) and workers.finish_running(1)
+    owner.deleteLater()

@@ -94,6 +94,22 @@ def run_in_background(
 _RUNNING: set[Worker] = set()
 
 
+def finish_running(seconds: float = 10.0) -> bool:
+    """When the app quits: ask every background task to stop and wait for them (up to `seconds` in
+    all). True when none is left. Qt aborts the app ("quit unexpectedly") if a thread is still
+    running while Python shuts down."""
+    import time
+
+    deadline = time.monotonic() + seconds
+    for worker in list(_RUNNING):
+        worker.task.stop()
+    for worker in list(_RUNNING):
+        left = max(0, int((deadline - time.monotonic()) * 1000))
+        if worker.isRunning() and not worker.wait(left):
+            return False
+    return True
+
+
 def mark_closed(owner: QObject) -> None:
     """Ignore any results still on their way to `owner`."""
     owner._synclassic_closed = True

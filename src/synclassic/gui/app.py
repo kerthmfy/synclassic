@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 
 
@@ -40,7 +41,16 @@ def main() -> int:
     from PySide6.QtCore import QTimer
 
     QTimer.singleShot(400, lambda: _first_run(window))
-    return app.exec()
+    code = app.exec()
+    from synclassic.gui.workers import finish_running
+
+    if not finish_running():
+        # A background task (e.g. reading a slow network answer) is still going: leave without the
+        # clean-up that would crash on it. Everything that matters is already saved.
+        sys.stdout.flush()
+        sys.stderr.flush()
+        os._exit(code)
+    return code
 
 
 def _first_run(window) -> None:
