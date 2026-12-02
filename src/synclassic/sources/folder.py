@@ -91,6 +91,12 @@ def _track_from(path: pathlib.Path, details: dict) -> Track:
     return track
 
 
+def read_song(path: str | pathlib.Path) -> Track:
+    """One of your music files as a song (its details read from inside the file)."""
+    path = pathlib.Path(path).expanduser().resolve()
+    return _track_from(path, read_tags(path))
+
+
 def audio_files(folder: pathlib.Path) -> list[pathlib.Path]:
     found = []
     for directory, subfolders, files in os.walk(folder):

@@ -231,6 +231,8 @@ class MainWindow(QMainWindow):
         self.mini_action = action("Mini Player", lambda: self.show_mini_player(), QKeySequence("Ctrl+Shift+M"))
         self.log_action = action("Show Activity", self._toggle_log, QKeySequence("Ctrl+L"))
         self.log_action.setCheckable(True)
+        self.add_songs_action = action("Add Songs from Your Mac…", lambda: self.add_own_songs(), QKeySequence("Ctrl+O"),
+                                       "Songs you have (on this Mac or an external drive) into a playlist, without copying")
         self.new_playlist_action = action("New Playlist…", lambda: self.new_playlist_from([]), QKeySequence("Ctrl+N"),
                                           "A playlist of your own: add songs to it from any playlist (right-click)")
         self.karaoke_action = action("Lyrics", lambda: self._toggle_now_playing("lyrics"), QKeySequence("Ctrl+Shift+L"),
@@ -243,7 +245,7 @@ class MainWindow(QMainWindow):
     def _build_menus(self) -> None:
         bar = self.menuBar()
         file_menu = bar.addMenu("File")
-        for act in (self.add_action, self.new_playlist_action, self.subscribe_action, None, self.update_action, self.podcasts_update_action, self.stop_action, None, self.folder_action,
+        for act in (self.add_action, self.add_songs_action, self.new_playlist_action, self.subscribe_action, None, self.update_action, self.podcasts_update_action, self.stop_action, None, self.folder_action,
                     self.fix_art_action, self.lyrics_action, self.info_fill_action, None, self.settings_action):
             file_menu.addSeparator() if act is None else file_menu.addAction(act)
         ipod_menu = bar.addMenu("iPod")
@@ -436,6 +438,7 @@ class MainWindow(QMainWindow):
 
         self.table = LibrarySongList()
         self.table.reorder_requested.connect(self.reorder_songs)
+        self.table.files_dropped.connect(self.add_own_songs)
         self.table.setRootIsDecorated(False)
         self.table.setAlternatingRowColors(True)
         self.table.setUniformRowHeights(True)
@@ -2916,6 +2919,55 @@ class MainWindow(QMainWindow):
         playlist = self.library.new_playlist(name.strip(), ids)
         finalize(self.library)
         self.say(f"Made “{playlist.name}” with {len(ids)} song{'s' if len(ids) != 1 else ''}.")
+        self._pending_key = playlist.id
+        self.refresh()
+
+    def add_own_songs(self, paths: list[str] | None = None) -> None:
+        """Songs you have (files, or folders dropped from Finder) into a playlist; never copied."""
+        from PySide6.QtWidgets import QFileDialog
+
+        from synclassic import own_songs
+        from synclassic.convert import AUDIO
+
+        if paths is None:
+            paths, _ = QFileDialog.getOpenFileNames(
+                self, "Add Songs from Your Mac", str(pathlib.Path.home() / "Music"),
+                "Music (" + " ".join(f"*{ext}" for ext in sorted(AUDIO)) + ")")
+        if not paths:
+            return
+        self.say("Reading your songs' details…")
+
+        def show(tracks) -> None:
+            if not tracks:
+                QMessageBox.information(self, "Add Songs", "No music files there that Synclassic can add.")
+                return
+            self._choose_own_songs(own_songs.look_up(self.library, tracks))
+
+        run_in_background(self, lambda task: own_songs.read_songs(paths, task.should_stop), show,
+                          lambda error: self.say(f"Couldn't read the songs: {error}"))
+
+    def _choose_own_songs(self, songs) -> None:
+        from PySide6.QtWidgets import QDialog
+
+        from synclassic import own_songs
+        from synclassic.gui.add_songs_dialog import AddSongsDialog
+
+        current = self._current_playlist()
+        dialog = AddSongsDialog(songs, self.library.playlists(), current.id if current else None, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        target = dialog.target()
+        playlist = self.library.new_playlist(target) if isinstance(target, str) else target
+        counts = own_songs.add(self.library, songs, dialog.choices(), playlist, dialog.changes())
+        finalize(self.library)
+        parts = [f"{counts[own_songs.ADD]} added"]
+        if counts[own_songs.USE]:
+            parts.append(f"{counts[own_songs.USE]} used for songs waiting to download")
+        if counts[own_songs.EXISTING]:
+            parts.append(f"{counts[own_songs.EXISTING]} already in Synclassic")
+        if counts[own_songs.SKIP]:
+            parts.append(f"{counts[own_songs.SKIP]} left out")
+        self.say(f"“{playlist.name}”: " + ", ".join(parts) + ". Your files stay where they are.")
         self._pending_key = playlist.id
         self.refresh()
 

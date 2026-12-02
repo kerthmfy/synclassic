@@ -417,6 +417,9 @@ class Library:
         with self.db:
             self.db.execute(f"UPDATE tracks SET {columns} WHERE id = ?", (*fields.values(), track_id))
 
+    def all_tracks(self) -> list[LibraryTrack]:
+        return [self._track(r) for r in self.db.execute("SELECT * FROM tracks ORDER BY id").fetchall()]
+
     def tracks_with_status(self, *statuses: str) -> list[LibraryTrack]:
         marks = ",".join("?" * len(statuses))
         rows = self.db.execute(f"SELECT * FROM tracks WHERE status IN ({marks}) ORDER BY id", statuses).fetchall()
