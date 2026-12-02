@@ -495,9 +495,9 @@ and still go into the iPod's playlists from the iPod's own copy.
   the same songs. Songs Synclassic got from Spotify are added exactly; others are looked up by
   artist, title and length. If you logged in to Spotify before this existed, log in once more so
   Synclassic may make playlists. Turn off in Settings → Spotify.
-- **Fix Squeaky Songs…**: AAC that wasn't made by Apple's encoder (YouTube's, and most download
-  tools') plays on the iPod with loud squeaks now and then. This re-encodes those songs on the iPod
-  in place with Apple's encoder at 256 kbps: each stays the same song (play counts, ratings,
+- **Fix Squeaky Songs…**: if songs on your iPod squeak now and then (see the story under **Audio
+  quality** in Settings below), this re-encodes the AAC songs that weren't made by Apple's encoder
+  (YouTube's, and most download tools') on the iPod in place with Apple's encoder at 256 kbps: each stays the same song (play counts, ratings,
   playlists and covers stay), the iPod is backed up first, and you can stop and run it again any
   time. iTunes' own AAC, Apple Lossless and MP3 are left alone. A song whose file is damaged
   (its audio doesn't decode cleanly) gets a fresh copy from YouTube Music instead, if there's a
@@ -677,10 +677,15 @@ sharper exists.
 
 **Audio quality:** YouTube Music serves AAC in M4A, and in `m4a` mode the files on your Mac keep
 that audio exactly as downloaded. On its way to an iPod with Apple's firmware, each of these
-songs is re-encoded once to 256 kbps AAC with Apple's own encoder (the one iTunes used): Apple's
-iPod firmware plays YouTube's AAC with loud squeaks now and then, and the re-encoded copy plays
-clean. Your own music and iTunes files go to the iPod as they are, and Rockbox plays YouTube's
-AAC fine, so it gets the files unchanged. It's on by default; turn it off in Settings ("No
+songs is re-encoded once to 256 kbps AAC with Apple's own encoder (the one iTunes used). Your own
+music and iTunes files go to the iPod as they are, and Rockbox gets the files unchanged.
+
+*Why this is here:* on the iPod Synclassic was made with (a 5.5G with Apple's firmware), songs
+downloaded from YouTube played with short, loud squeaks now and then, while the same songs played
+clean on the Mac. A listening test settled it: copies with new tags or a new container still
+squeaked, and only a copy re-encoded with Apple's own encoder played clean, every time. It isn't
+known whether every iPod model or firmware does this, but at 256 kbps the re-encoded copy is very
+hear at 256 kbps, so it's on for everyone. It's on by default; turn it off in Settings ("No
 squeaks") or with `synclassic config apple_aac off`. For songs already on the iPod (from
 Synclassic or any other tool), see **Fix Squeaky Songs…** below.
 
