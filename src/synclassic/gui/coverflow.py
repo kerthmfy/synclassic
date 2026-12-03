@@ -4,6 +4,7 @@ the arrow keys (as in iTunes 7, 2007)."""
 
 from __future__ import annotations
 
+import math
 import time
 
 from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
@@ -17,7 +18,7 @@ REFLECTION = 0.3  # share of the cover height mirrored below it
 CACHE_COVERS = 64
 TRACKPAD_SPEED = 0.5  # how many pixels of swipe move the covers one spacing (smaller: faster)
 SETTLE_MS = 140  # after the last swipe movement, settle on the nearest album
-MOMENTUM_GAP_S = 0.05  # a swipe "beginning" this soon after one ended is macOS's momentum
+SNAP_BACK = 0.15  # settling may go back this much (a hair past an album), never more
 ANNOUNCE_MS = 160  # show the album's songs once the covers rest this long
 FLICK_GLIDE_S = 0.3  # how far a flick or swipe carries after letting go: its speed for this long
 SIDE_SCALE = 0.72  # side covers sit further back
@@ -59,9 +60,7 @@ class CoverFlowView(QWidget):
         self._placeholder: QImage | None = None
         self._drag_from: tuple[float, float] | None = None
         self._drag_trail: list[tuple[float, float]] = []  # (time, position) while dragging, for the flick
-        self._fingers_up = 0.0  # when the last trackpad swipe ended
-        self._momentum = False  # macOS's momentum scrolling after that: ignored
-        self._swipe_trail: list[tuple[float, float]] = []  # (time, position) during a swipe
+        self._direction = 0  # which way the last swipe went: 1 to the right, -1 to the left
         self.animation = QVariantAnimation(self)
         self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animation.valueChanged.connect(self._moved)
@@ -71,7 +70,7 @@ class CoverFlowView(QWidget):
         self._settle = QTimer(self)
         self._settle.setSingleShot(True)
         self._settle.setInterval(SETTLE_MS)
-        self._settle.timeout.connect(lambda: self.go_to(round(self.position)))
+        self._settle.timeout.connect(self._settle_on_album)
         # The album's songs are shown once the covers come to rest, not for every album passed.
         self._announce = QTimer(self)
         self._announce.setSingleShot(True)
@@ -164,34 +163,32 @@ class CoverFlowView(QWidget):
     def wheelEvent(self, event):  # noqa: N802
         if not self.visible:
             return
-        phase = event.phase()
-        now = time.monotonic()
-        # After the fingers lift, macOS keeps sending "momentum" scrolling (starting with a Begin a
-        # moment after the End). Following it carried the covers several albums past where you let
-        # go; they stay where your fingers stopped instead.
-        if phase == Qt.ScrollPhase.ScrollBegin:
-            self._momentum = now - self._fingers_up < MOMENTUM_GAP_S
-        if phase == Qt.ScrollPhase.ScrollMomentum or (self._momentum and phase != Qt.ScrollPhase.NoScrollPhase):
-            return
-        if phase == Qt.ScrollPhase.ScrollEnd:
-            self._fingers_up = now
-            self._settle.stop()
-            self._glide(self._swipe_trail)  # glide on with the fingers' speed, onto an album
-            self._swipe_trail = []
-            return
         pixels = event.pixelDelta()
-        if not pixels.isNull():  # a trackpad
-            if phase == Qt.ScrollPhase.ScrollBegin:
-                self._swipe_trail = []
+        if not pixels.isNull():  # a trackpad: the covers follow the fingers, then macOS's momentum
             moved = pixels.x() if abs(pixels.x()) >= abs(pixels.y()) else pixels.y()
-            self._slide_to(self.position - moved / max(1.0, self._spacing() * TRACKPAD_SPEED))
-            self._swipe_trail = [(t, p) for t, p in self._swipe_trail if now - t < 0.1] + [(now, self.position)]
-            self._settle.start()  # in case no End comes
+            if moved:
+                self._direction = 1 if moved < 0 else -1
+                self._slide_to(self.position - moved / max(1.0, self._spacing() * TRACKPAD_SPEED))
+            self._settle.start()  # once it all stops, ease onto an album
             return
+        if event.phase() in (Qt.ScrollPhase.ScrollEnd, Qt.ScrollPhase.ScrollBegin):
+            return  # the start and end of a swipe carry no movement
         delta = event.angleDelta()  # a mouse wheel: one album per notch
         step = delta.x() or -delta.y()
         if step:
             self.go_to(self.target + (1 if step > 0 else -1))
+
+    def _settle_on_album(self) -> None:
+        """The swipe and its momentum have stopped: ease onto the next album in the direction you
+        were going (never back past where it stopped, unless it's only a hair over one)."""
+        position = self.position
+        if self._direction > 0:
+            slot = math.ceil(position - SNAP_BACK)
+        elif self._direction < 0:
+            slot = math.floor(position + SNAP_BACK)
+        else:
+            slot = round(position)
+        self.go_to(slot)
 
     def mousePressEvent(self, event):  # noqa: N802
         self.setFocus()

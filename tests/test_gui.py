@@ -980,6 +980,7 @@ def test_the_lcd_follows_the_appearance(app):
 
 
 def test_cover_flow_follows_a_swipe_and_glides_after_a_flick(app):
+    import math
     import time
 
     from PySide6.QtCore import QPoint, QPointF, Qt
@@ -1001,11 +1002,12 @@ def test_cover_flow_follows_a_swipe_and_glides_after_a_flick(app):
     for _ in range(5):  # fingers moving left: the covers follow, a little at a time, no jumps
         flow.wheelEvent(swipe(-spacing * 0.25))
     assert abs(flow.position - 2.5) < 0.01 and flow.moving()
-    assert wait_until(app, lambda: not flow.moving() and flow.position in (2.0, 3.0), 3)  # settles on an album
+    assert wait_until(app, lambda: not flow.moving() and flow.position == 3.0, 3)  # on, onto the next album
     assert wait_until(app, lambda: shown, 3) and len(shown) == 1  # the songs load once, at the end
 
     # What a real trackpad sends (recorded): the swipe, the End when the fingers lift, then macOS's
-    # momentum (a Begin right after, and Momentum events). The covers stay where the fingers stopped.
+    # momentum. The covers follow all of it, then ease onto the next album the way they were going,
+    # never back to where the fingers lifted.
     def phased(dx, phase):
         return QWheelEvent(QPointF(450, 200), QPointF(450, 200), QPoint(int(dx), 0), QPoint(int(dx), 0),
                            Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, phase, False)
@@ -1014,23 +1016,21 @@ def test_cover_flow_follows_a_swipe_and_glides_after_a_flick(app):
     flow.wheelEvent(phased(0, Qt.ScrollPhase.ScrollBegin))
     for _ in range(7):
         flow.wheelEvent(phased(-spacing * 0.05, Qt.ScrollPhase.ScrollUpdate))
-    time.sleep(0.12)  # the fingers rest a moment before lifting: no glide
     flow.wheelEvent(phased(0, Qt.ScrollPhase.ScrollEnd))
-    assert flow.target == 21  # 20.7 when the fingers lifted: the nearest album
-    flow.wheelEvent(phased(-6, Qt.ScrollPhase.ScrollBegin))  # macOS's momentum starts
-    for _ in range(60):
-        flow.wheelEvent(phased(-7, Qt.ScrollPhase.ScrollMomentum))
+    lifted = flow.position
+    flow.wheelEvent(phased(-6, Qt.ScrollPhase.ScrollBegin))  # macOS's momentum
+    for _ in range(20):
+        flow.wheelEvent(phased(-3, Qt.ScrollPhase.ScrollMomentum))
     flow.wheelEvent(phased(0, Qt.ScrollPhase.ScrollEnd))
-    assert flow.target == 21  # not carried 3-4 albums further
-    time.sleep(0.1)
-    flow.go_to(21, animate=False)
-    flow.wheelEvent(phased(0, Qt.ScrollPhase.ScrollBegin))  # a new swipe later moves again
-    for _ in range(6):  # quick fingers, lifted while moving: it glides on past where they were
-        flow.wheelEvent(phased(-spacing * 0.1, Qt.ScrollPhase.ScrollUpdate))
-        time.sleep(0.01)
-    lifted_at = flow.position
-    flow.wheelEvent(phased(0, Qt.ScrollPhase.ScrollEnd))
-    assert lifted_at > 21.5 and flow.target > round(lifted_at)
+    stopped = flow.position
+    assert stopped > lifted  # the momentum carried it on
+    assert wait_until(app, lambda: not flow.moving(), 3)
+    assert flow.target >= stopped - 0.15 and flow.target == math.ceil(stopped - 0.15)  # forward, not back
+    flow._direction = -1
+    flow.go_to(30, animate=False)
+    flow.position = 29.6  # going left and stopped between albums: settles on 29, not 30
+    flow._settle_on_album()
+    assert flow.target == 29
 
     # A quick drag that lets go while still moving carries on past where the pointer stopped.
     flow.go_to(10, animate=False)
