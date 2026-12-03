@@ -33,7 +33,8 @@ synclassic-gui = "synclassic.gui.app:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-"synclassic.gui" = ["resources/*.svg", "resources/*.png", "resources/Synclassic.icon/*.json", "resources/Synclassic.icon/Assets/*.svg"]
+"synclassic.gui" = ["resources/*.svg", "resources/*.png", "resources/Synclassic.icon/*.json", "resources/Synclassic.icon/Assets/*.svg",
+                   "resources/milkdrop/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

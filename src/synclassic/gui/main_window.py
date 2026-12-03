@@ -532,6 +532,7 @@ class MainWindow(QMainWindow):
 
         self.now_playing = NowPlayingPanel()
         self.now_playing.seek_requested.connect(self.player.seek)
+        self.now_playing.reload_requested.connect(lambda: self._load_now_playing(self.player.current))
         self.content = QStackedWidget()  # the views, or Lyrics / Visualizer over them
         self.content.addWidget(self.stack)
         self.content.addWidget(self.now_playing)

@@ -933,8 +933,8 @@ def apply_plan(
     from synclassic.ipod import signing
 
     _write_atomically(ipod.database_path, signing.finish(ipod, data, raw))
-    for track_id, stars, _ in rating_updates:
-        library.set_rating([track_id], stars, to_ipod=False)
+    for track_id, stars, from_here in rating_updates:
+        library.rating_synced(track_id, stars, from_here)
 
     # 7. Clean up: old files, merged play counts, On-The-Go files; remember what we manage.
     for song in [*plan.remove_songs, *plan.podcasts.remove, *(s for _, s in plan.remove_videos)]:

@@ -318,6 +318,7 @@ class NowPlayingPanel(QWidget):
     """Lyrics or the visualizer, filling the space of the song list."""
 
     seek_requested = Signal(int)
+    reload_requested = Signal()  # the visualizer changed kind: read the playing song again for it
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -364,6 +365,7 @@ class NowPlayingPanel(QWidget):
         self.visualizer.message = reason
         if self.mode == "visualizer":
             self.show_mode("visualizer")  # the bars instead
+            self.reload_requested.emit()
 
     def set_song(self, title: str, artist: str, cover: QImage | None) -> None:
         self.lyrics_view.set_song(title, artist, cover)

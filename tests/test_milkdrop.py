@@ -76,9 +76,28 @@ def test_milkdrop_in_the_window_and_back_to_the_bars(app, monkeypatch, tmp_path)
 
         # No WebGL 2 here: the bars instead, saying why.
         panel.milkdrop.unsupported.emit("MilkDrop needs WebGL 2, which isn't available here.")
-        assert panel.pages.currentWidget() is panel.visualizer and "WebGL" in panel.visualizer.message
+        assert panel.pages.currentWidget() is panel.visualizer and "WebGL" in panel.milkdrop_failed
+        deadline = time.monotonic() + 10
+        while panel.visualizer.spectrum is None and time.monotonic() < deadline:
+            app.processEvents()
+        assert panel.visualizer.spectrum is not None  # the bars for the song that's playing, straight away
 
         window.set_visualizer_style("bars")
         assert config.load_settings().visualizer == "bars" and window.visualizer_styles["bars"].isChecked()
     finally:
         window.close()
+
+
+def test_every_resource_file_goes_into_the_app():
+    """The app build only includes resource files that pyproject.toml's package-data lists."""
+    import fnmatch
+    import pathlib
+    import tomllib
+
+    root = pathlib.Path(__file__).resolve().parents[1]
+    patterns = tomllib.loads((root / "pyproject.toml").read_text())["tool"]["setuptools"]["package-data"]["synclassic.gui"]
+    gui = root / "src" / "synclassic" / "gui"
+    missing = [str(f.relative_to(gui)) for f in (gui / "resources").rglob("*")
+               if f.is_file() and f.name != ".DS_Store"
+               and not any(fnmatch.fnmatch(str(f.relative_to(gui)), pattern) for pattern in patterns)]
+    assert missing == []

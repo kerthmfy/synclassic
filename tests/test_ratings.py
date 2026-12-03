@@ -115,3 +115,27 @@ def test_the_rating_column_fits_five_stars(tmp_path):
     app.processEvents()
     assert table.horizontalHeader().sectionSize(COLUMNS.index("Rating")) >= needed
     table.deleteLater()
+
+
+def test_a_rating_changed_during_a_sync_isnt_lost(tmp_path, ipod):
+    from synclassic.ipod import sync as sync_module
+
+    library = library_with(tmp_path, {"Mix": [song(1), song(2)]})
+    ids = {i.track.title: i.id for i in library.playlist_tracks(library.playlist_by_name("Mix"))}
+    library.set_rating([ids["New Song 1"]], 4)
+    real = sync_module._exchange_ratings
+
+    def meanwhile(*args):
+        updates = real(*args)
+        library.set_rating([ids["New Song 1"]], 2)  # you click 2 stars while the sync runs
+        return updates
+
+    sync_module._exchange_ratings = meanwhile
+    try:
+        sync.apply_plan(library, sync.make_plan(library, ipod), lambda s: None)
+    finally:
+        sync_module._exchange_ratings = real
+    assert ratings_on_ipod(ipod)["New Song 1"] == 4  # what the sync had
+    assert library.ratings_for_ipod() == {ids["New Song 1"]: 2}  # yours stays, for the next sync
+    sync.apply_plan(library, sync.make_plan(library, ipod), lambda s: None)
+    assert ratings_on_ipod(ipod)["New Song 1"] == 2 and library.ratings_for_ipod() == {}

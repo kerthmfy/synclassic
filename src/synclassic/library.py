@@ -441,6 +441,18 @@ class Library:
             self.db.executemany("INSERT OR REPLACE INTO ratings (track_id, stars, to_ipod) VALUES (?, ?, ?)",
                                 [(track_id, stars, int(to_ipod)) for track_id in track_ids])
 
+    def rating_synced(self, track_id: int, stars: int, from_here: bool) -> None:
+        """A sync settled this rating. Unless you changed it again in the meantime (in the app, during
+        the sync): then yours stays, and goes on the iPod next time."""
+        with self.db:
+            if from_here:  # it's on the iPod now
+                self.db.execute("UPDATE ratings SET to_ipod = 0 WHERE track_id = ? AND stars = ? AND to_ipod = 1",
+                                (track_id, stars))
+            else:  # the iPod's, unless you set one here meanwhile
+                self.db.execute("INSERT INTO ratings (track_id, stars, to_ipod) VALUES (?, ?, 0) "
+                                "ON CONFLICT(track_id) DO UPDATE SET stars = excluded.stars WHERE to_ipod = 0",
+                                (track_id, stars))
+
     def track_ids_for(self, keys: Iterable[str]) -> dict[str, int]:
         keys = list(keys)
         found: dict[str, int] = {}
