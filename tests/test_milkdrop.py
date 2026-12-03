@@ -101,3 +101,36 @@ def test_every_resource_file_goes_into_the_app():
                if f.is_file() and f.name != ".DS_Store"
                and not any(fnmatch.fnmatch(str(f.relative_to(gui)), pattern) for pattern in patterns)]
     assert missing == []
+
+
+def test_a_hidden_milkdrop_frees_its_page(app):
+    from PySide6.QtCore import QObject
+    from PySide6.QtWidgets import QWidget
+
+    from synclassic.gui.milkdrop import MilkdropView
+    from synclassic.gui.now_playing import Clock
+
+    view = MilkdropView(Clock())
+    view.view, view.page, view.wave = QWidget(), QObject(), spectrum.Wave(b"\x80" * 10)  # as if it had run
+    view._layout.addWidget(view.view)
+    view.page.runJavaScript = lambda *a: None
+    view.stop()
+    assert view._close_timer.isActive() and view._close_timer.interval() == 30_000
+    view._close_timer.timeout.emit()  # 30 seconds later
+    assert view.view is None and view.page is None and view.wave is None and not view.ready
+
+
+def test_cover_flow_keeps_only_a_few_covers_at_one_size(app):
+    from PySide6.QtGui import QImage
+
+    from synclassic.gui import coverflow
+
+    flow = coverflow.CoverFlowView()
+    image = QImage(64, 64, QImage.Format.Format_RGB32)
+    for index in range(100):
+        flow.images[index] = image
+        flow._pixmap(index, 120)
+    assert len(flow._cache) == coverflow.CACHE_COVERS
+    assert (99, 120) in flow._cache and (0, 120) not in flow._cache  # the oldest went
+    flow._pixmap(5, 200)  # the window changed size
+    assert list(flow._cache) == [(5, 200)]

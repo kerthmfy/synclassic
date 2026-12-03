@@ -21,6 +21,7 @@ from PySide6.QtWidgets import QStackedLayout, QWidget
 from synclassic.gui.workers import page_reply
 
 PAGE = pathlib.Path(__file__).parent / "resources" / "milkdrop" / "index.html"
+CLOSE_AFTER_MS = 30_000  # how long it stays ready after the visualizer is closed
 
 
 class MilkdropView(QWidget):
@@ -36,11 +37,17 @@ class MilkdropView(QWidget):
         self.title = ""
         self._layout = QStackedLayout(self)
         self._full_screen = None
+        # Hidden for a while: close the web page, which frees its helper processes (about 150 MB).
+        self._close_timer = QTimer(self)
+        self._close_timer.setSingleShot(True)
+        self._close_timer.setInterval(CLOSE_AFTER_MS)
+        self._close_timer.timeout.connect(self._close_page)
 
     # --- the web page ---------------------------------------------------------------------------
 
     def start(self) -> None:
         """Show it: make the page the first time, and let it draw."""
+        self._close_timer.stop()
         if self.view is None:
             from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineSettings
             from PySide6.QtWebEngineWidgets import QWebEngineView
@@ -63,11 +70,24 @@ class MilkdropView(QWidget):
             self.page.runJavaScript("pause(false)")
 
     def stop(self) -> None:
-        """Hidden: stop drawing (and leave full screen)."""
+        """Hidden: stop drawing (and leave full screen); the page closes if it stays hidden."""
         if self.ready:
             self.page.runJavaScript("pause(true)")
         if self._full_screen is not None:
             self.page.triggerAction(self.page.WebAction.ExitFullScreen)
+        if self.view is not None:
+            self._close_timer.start()
+
+    def _close_page(self) -> None:
+        """Free the web page and the song's sound; start() makes them again."""
+        if self.view is None or self._full_screen is not None:
+            return
+        self.ready = False
+        self._layout.removeWidget(self.view)
+        self.view.deleteLater()
+        self.page.deleteLater()  # its profile goes with it (the page owns it)
+        self.view = self.page = None
+        self.wave = None
 
     def _loaded(self, ok: bool) -> None:
         if not ok:

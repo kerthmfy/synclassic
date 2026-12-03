@@ -10,6 +10,9 @@ from PySide6.QtWidgets import QHBoxLayout, QScrollBar, QVBoxLayout, QWidget
 
 ANGLE = 62  # how far side covers are turned
 REFLECTION = 0.3  # share of the cover height mirrored below it
+# Covers kept ready to draw (with their reflections), at the current size only: about what fits on
+# screen plus some ahead. Each can be a few MB on a Retina screen, so not every album.
+CACHE_COVERS = 64
 SIDE_SCALE = 0.72  # side covers sit further back
 
 
@@ -200,9 +203,13 @@ class CoverFlowView(QWidget):
 
                     self._placeholder = placeholder_cover(256).toImage()
                 image = self._placeholder
-            if len(self._cache) > 400:
-                self._cache.clear()
+            if any(cached_size != size for _, cached_size in self._cache):
+                self._cache.clear()  # the window changed size: the old size isn't drawn any more
+            while len(self._cache) >= CACHE_COVERS:
+                self._cache.pop(next(iter(self._cache)))  # the one drawn longest ago
             self._cache[key] = _reflected(image, size)
+        else:
+            self._cache[key] = self._cache.pop(key)  # drawn just now: kept longest
         return self._cache[key]
 
     def paintEvent(self, event):  # noqa: N802
