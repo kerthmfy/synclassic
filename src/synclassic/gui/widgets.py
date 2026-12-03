@@ -397,16 +397,9 @@ class LcdDisplay(QWidget):
         small = QFont(self.font())
         small.setPixelSize(11)
         self.secondary.setFont(small)
-        for label in (self.primary, self.secondary):
-            label.setStyleSheet(f"color: {theme.LCD_TEXT}; background: transparent;")
         self.bar = QProgressBar()
         self.bar.setTextVisible(False)
         self.bar.setFixedHeight(7)
-        self.bar.setStyleSheet(
-            "QProgressBar { border: 1px solid #5e5e5e; border-radius: 3px; background: rgba(255,255,255,120); }"
-            "QProgressBar::chunk { border-radius: 2px; background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
-            " stop:0 #6b6b6b, stop:1 #2e2e2e); }"
-        )
         self.bar.hide()
         layout.addWidget(self.primary)
         layout.addWidget(self.secondary)
@@ -424,24 +417,38 @@ class LcdDisplay(QWidget):
         self.remaining = QLabel("-0:00")
         for label in (self.elapsed, self.remaining):
             label.setFont(small)
-            label.setStyleSheet(f"color: {theme.LCD_TEXT}; background: transparent;")
             label.setFixedWidth(42)
         self.remaining.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.seek = QSlider(Qt.Orientation.Horizontal)
         self.seek.setFixedHeight(12)
-        self.seek.setStyleSheet(
-            "QSlider::groove:horizontal { height: 5px; border: 1px solid #5e5e5e; border-radius: 3px;"
-            " background: rgba(255,255,255,120); }"
-            "QSlider::sub-page:horizontal { border-radius: 3px; background: qlineargradient(x1:0,y1:0,x2:0,y2:1,"
-            " stop:0 #6b6b6b, stop:1 #2e2e2e); }"
-            "QSlider::handle:horizontal { width: 9px; height: 9px; margin: -3px 0; border-radius: 4px;"
-            " border: 1px solid #3a3a3a; background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #ffffff, stop:1 #9a9a9a); }"
-        )
         row.addWidget(self.elapsed)
         row.addWidget(self.seek, 1)
         row.addWidget(self.remaining)
         self.seek_row.hide()
         layout.addWidget(self.seek_row)
+        self.theme_changed()
+
+    def theme_changed(self) -> None:
+        """Text and bars in the current appearance's colours (light text on the dark LCD in Midnight)."""
+        text = f"color: {theme.LCD_TEXT}; background: transparent;"
+        for label in (self.primary, self.secondary, self.elapsed, self.remaining):
+            label.setStyleSheet(text)
+        if theme.is_dark():
+            edge, track, fill_top, fill_bottom = "#141414", "rgba(255,255,255,40)", "#d8dfc6", "#9fa892"
+        else:
+            edge, track, fill_top, fill_bottom = "#5e5e5e", "rgba(255,255,255,120)", "#6b6b6b", "#2e2e2e"
+        fill = f"qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 {fill_top}, stop:1 {fill_bottom})"
+        self.bar.setStyleSheet(
+            f"QProgressBar {{ border: 1px solid {edge}; border-radius: 3px; background: {track}; }}"
+            f"QProgressBar::chunk {{ border-radius: 2px; background: {fill}; }}"
+        )
+        self.seek.setStyleSheet(
+            f"QSlider::groove:horizontal {{ height: 5px; border: 1px solid {edge}; border-radius: 3px; background: {track}; }}"
+            f"QSlider::sub-page:horizontal {{ border-radius: 3px; background: {fill}; }}"
+            "QSlider::handle:horizontal { width: 9px; height: 9px; margin: -3px 0; border-radius: 4px;"
+            " border: 1px solid #3a3a3a; background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #ffffff, stop:1 #9a9a9a); }"
+        )
+        self.update()
 
     def show_now_playing(self, title: str, line: str) -> None:
         self.primary.setText(title)

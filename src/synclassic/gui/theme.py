@@ -441,11 +441,10 @@ def apply(app: QApplication, appearance: str | None = None) -> str:
     from PySide6.QtWidgets import QWidget
 
     for widget in app.topLevelWidgets():  # self-drawn parts pick up the new colours
-        if hasattr(widget, "theme_changed"):
-            widget.theme_changed()
-        widget.update()
-        for child in widget.findChildren(QWidget):
-            child.update()
+        for each in [widget, *widget.findChildren(QWidget)]:
+            if hasattr(each, "theme_changed"):
+                each.theme_changed()
+            each.update()
     return current_name
 
 

@@ -959,3 +959,20 @@ def test_an_error_in_a_page_reply_doesnt_crash_the_app(capsys):
 
     page_reply(broken)(None)  # doesn't raise
     assert seen == [None] and "cannot unpack" in capsys.readouterr().err
+
+
+def test_the_lcd_follows_the_appearance(app):
+    """Switching to Midnight (or Auto turning dark) while the app is open: the LCD's text turns light."""
+    from synclassic.gui import theme
+    from synclassic.gui.main_window import MainWindow
+
+    theme.apply(app, "aqua")
+    window = MainWindow()
+    try:
+        assert theme.MIDNIGHT["lcd_text"] not in window.lcd.primary.styleSheet()
+        theme.apply(app, "dark")
+        for label in (window.lcd.primary, window.lcd.secondary, window.lcd.elapsed, window.lcd.remaining):
+            assert theme.MIDNIGHT["lcd_text"] in label.styleSheet()
+    finally:
+        theme.apply(app, "aqua")
+        window.close()
