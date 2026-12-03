@@ -5,8 +5,9 @@ always; this sends the page the sound wave at the playing position (decoded once
 about 30 times a second. The web view is made the first time MilkDrop is shown, and stops drawing
 while it's hidden. Without WebGL 2 the page says so, and the visualizer goes back to the bars.
 
-Keys in the visualizer: → or N next preset, ← or P the one before, Space next with a blend,
-L stay on this one, F or a double-click full screen (Esc leaves it).
+Keys in the visualizer: →, N or Space next preset, ← or P the one before, L stay on this one,
+F or a double-click full screen (Esc leaves it). Presets change instantly, with no crossfade; the
+song name and artist animate in and blend away, while the preset name sits below.
 """
 
 from __future__ import annotations
@@ -34,7 +35,7 @@ class MilkdropView(QWidget):
         self.view = None
         self.page = None
         self.ready = False
-        self.title = ""
+        self.title = ""  # kept so a fresh page can show the song name again
         self._layout = QStackedLayout(self)
         self._full_screen = None
         # Hidden for a while: close the web page, which frees its helper processes (about 150 MB).
@@ -113,12 +114,12 @@ class MilkdropView(QWidget):
         self.title = " - ".join(part for part in (artist, title) if part)
         self._send_title()
 
-    def set_wave(self, wave) -> None:
-        self.wave = wave
-
     def _send_title(self) -> None:
         if self.ready and self.title:
             self.page.runJavaScript(f"song({json.dumps(self.title)})")
+
+    def set_wave(self, wave) -> None:
+        self.wave = wave
 
     def tick(self) -> None:
         """Send the sound at the playing position (silence when paused or before the song is read)."""

@@ -15,10 +15,10 @@ from tests.conftest import make_audio
 def test_the_page_and_everything_it_loads_are_there():
     html = PAGE.read_text()
     scripts = re.findall(r'<script src="([^"]+)"', html)
-    assert len(scripts) == 7
+    assert len(scripts) == 4
     for name in scripts + ["LICENSE-butterchurn.txt", "LICENSE-butterchurn-presets.txt"]:
         assert (PAGE.parent / name).is_file(), name
-    for function in ("function feed(", "function pause(", "function song(", "milkdropStatus"):
+    for function in ("function feed(", "function pause(", "function show(", "milkdropStatus"):
         assert function in html
 
 
@@ -103,6 +103,42 @@ def test_every_resource_file_goes_into_the_app():
     assert missing == []
 
 
+def test_milkdrop_is_calm_and_light():
+    """Calm presets ship, the preset crossfade is gone, and the render buffer is capped."""
+    import json
+    import pathlib
+
+    root = pathlib.Path(__file__).resolve().parents[1]
+    res = root / "src" / "synclassic" / "gui" / "resources" / "milkdrop"
+    page = (res / "index.html").read_text(encoding="utf-8")
+
+    assert "launchSongTitleAnim" in page  # the song name animates in, then blends away
+    assert '<div id="song"></div>' not in page
+    assert "function song(" in page
+    assert "BLEND_S" not in page
+    assert "MAX_WIDTH = 1280" in page and "MAX_HEIGHT = 720" in page
+    assert "textureRatio: 0.5" in page
+    assert "history.slice(-20)" in page
+    assert "butterchurnCalmPresets.min.js" in page
+    for old in ("butterchurnPresets.min.js", "butterchurnPresetsExtra.min.js",
+                "butterchurnPresetsExtra2.min.js", "butterchurnPresetsMD1.min.js"):
+        assert old not in page and not (res / old).exists()
+
+    names = json.loads((res / "calm-presets.json").read_text(encoding="utf-8"))
+    assert len(names) == 100
+    frantic = ("nightmare", "explosion", "chaos", "acid", "toxic", "madness", "hyper")
+    assert not [name for name in names if any(word in name.casefold() for word in frantic)]
+    for gone in ("Idiot - Star Of Annon", "Idiot - Marphets Surreal Dream (Hypnotic Spiral Mix)",
+                 "Milk Artist At our Best - FED - SlowFast Ft AdamFX n Martin - HD CosmoFX"):
+        assert gone not in names  # not calm enough for this set
+    assert (res / "butterchurnCalmPresets.min.js").exists()
+
+    from synclassic.gui.milkdrop import MilkdropView
+
+    assert hasattr(MilkdropView, "set_song")  # the name/artist stays on screen without animating
+    assert "self.milkdrop.set_song" in (root / "src" / "synclassic" / "gui" / "now_playing.py").read_text()
+
+
 def test_a_hidden_milkdrop_frees_its_page(app):
     from PySide6.QtCore import QObject
     from PySide6.QtWidgets import QWidget
@@ -120,17 +156,3 @@ def test_a_hidden_milkdrop_frees_its_page(app):
     assert view.view is None and view.page is None and view.wave is None and not view.ready
 
 
-def test_cover_flow_keeps_only_a_few_covers_at_one_size(app):
-    from PySide6.QtGui import QImage
-
-    from synclassic.gui import coverflow
-
-    flow = coverflow.CoverFlowView()
-    image = QImage(64, 64, QImage.Format.Format_RGB32)
-    for index in range(100):
-        flow.images[index] = image
-        flow._pixmap(index, 120)
-    assert len(flow._cache) == coverflow.CACHE_COVERS
-    assert (99, 120) in flow._cache and (0, 120) not in flow._cache  # the oldest went
-    flow._pixmap(5, 200)  # the window changed size
-    assert list(flow._cache) == [(5, 200)]

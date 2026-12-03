@@ -548,12 +548,10 @@ def test_fix_album_art_from_the_window(app, monkeypatch, tmp_path):
     window.close()
 
 
-def test_cover_flow_moves_and_shows_the_album(app):
-    from PySide6.QtCore import Qt
-    from PySide6.QtGui import QImage, QKeyEvent
-    from PySide6.QtCore import QEvent
+def test_albums_page_is_grid_only(app):
+    from PySide6.QtGui import QImage
 
-    from synclassic.gui.ipod_views import AlbumsPage
+    from synclassic.gui.ipod_views import ALBUM_ROLE, COVER_ROLE, AlbumsPage
     from synclassic.ipod.browse import Album, Contents, Song
 
     songs = {n: Song(id=n, dbid=n, title=f"Song {n}", artist="A", album=f"Album {n}", album_artist="A", genre="",
@@ -565,13 +563,19 @@ def test_cover_flow_moves_and_shows_the_album(app):
     page = AlbumsPage()
     page.resize(800, 600)
     page.set_contents(contents)
-    page.show_view("flow")
-    page.set_cover(1, QImage(50, 50, QImage.Format.Format_RGB32))
-    page.flow.view.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier))
-    assert page.flow.view.current() == 1
-    assert wait_until(app, lambda: page.songs.song_ids_in_view() == [1], 3)  # once the covers come to rest
+    assert not hasattr(page, "flow")
+    assert not hasattr(page, "view_buttons")
+    assert not hasattr(page, "show_view")
+    assert page.grid.model_.rowCount() == 3
     page.filter("Album 2")
-    assert page.flow.view.visible == [2]
+    assert [row for row in range(3) if not page.grid.isRowHidden(row)] == [2]
+    page.filter("")
+    before_cover = page.grid.model_.item(1).data(COVER_ROLE)
+    page.set_cover(1, QImage(50, 50, QImage.Format.Format_RGB32))
+    assert page.grid.model_.item(1).data(COVER_ROLE) != before_cover
+    page.grid.album_chosen.emit(albums[1])
+    assert page.songs.song_ids_in_view() == [1]  # choosing a cover still shows its songs
+    assert page.grid.model_.item(1).data(ALBUM_ROLE) is albums[1]
     page.grab()  # draws without errors
 
 
@@ -979,64 +983,3 @@ def test_the_lcd_follows_the_appearance(app):
         window.close()
 
 
-def test_cover_flow_follows_a_swipe_and_glides_after_a_flick(app):
-    import math
-    import time
-
-    from PySide6.QtCore import QPoint, QPointF, Qt
-    from PySide6.QtGui import QWheelEvent
-
-    from synclassic.gui.coverflow import CoverFlowView
-
-    flow = CoverFlowView()
-    flow.resize(900, 400)
-    flow.set_items([(f"Album {n}", "A") for n in range(30)])
-    shown = []
-    flow.current_changed.connect(shown.append)
-    spacing = flow._spacing()
-
-    def swipe(dx):
-        return QWheelEvent(QPointF(450, 200), QPointF(450, 200), QPoint(int(dx), 0), QPoint(int(dx), 0),
-                           Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.ScrollUpdate, False)
-
-    for _ in range(5):  # fingers moving left: the covers follow, a little at a time, no jumps
-        flow.wheelEvent(swipe(-spacing * 0.25))
-    assert abs(flow.position - 2.5) < 0.01 and flow.moving()
-    assert wait_until(app, lambda: not flow.moving() and flow.position == 3.0, 3)  # on, onto the next album
-    assert wait_until(app, lambda: shown, 3) and len(shown) == 1  # the songs load once, at the end
-
-    # What a real trackpad sends (recorded): the swipe, the End when the fingers lift, then macOS's
-    # momentum. The covers follow all of it, then ease onto the next album the way they were going,
-    # never back to where the fingers lifted.
-    def phased(dx, phase):
-        return QWheelEvent(QPointF(450, 200), QPointF(450, 200), QPoint(int(dx), 0), QPoint(int(dx), 0),
-                           Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, phase, False)
-
-    flow.go_to(20, animate=False)
-    flow.wheelEvent(phased(0, Qt.ScrollPhase.ScrollBegin))
-    for _ in range(7):
-        flow.wheelEvent(phased(-spacing * 0.05, Qt.ScrollPhase.ScrollUpdate))
-    flow.wheelEvent(phased(0, Qt.ScrollPhase.ScrollEnd))
-    lifted = flow.position
-    flow.wheelEvent(phased(-6, Qt.ScrollPhase.ScrollBegin))  # macOS's momentum
-    for _ in range(20):
-        flow.wheelEvent(phased(-3, Qt.ScrollPhase.ScrollMomentum))
-    flow.wheelEvent(phased(0, Qt.ScrollPhase.ScrollEnd))
-    stopped = flow.position
-    assert stopped > lifted  # the momentum carried it on
-    assert wait_until(app, lambda: not flow.moving(), 3)
-    assert flow.target >= stopped - 0.15 and flow.target == math.ceil(stopped - 0.15)  # forward, not back
-    flow._direction = -1
-    flow.go_to(30, animate=False)
-    flow.position = 29.6  # going left and stopped between albums: settles on 29, not 30
-    flow._settle_on_album()
-    assert flow.target == 29
-
-    # A quick drag that lets go while still moving carries on past where the pointer stopped.
-    flow.go_to(10, animate=False)
-    flow._drag_from, flow._drag_trail = (450.0, 10.0), [(time.monotonic() - 0.05, 10.0)]
-    flow.position = 11.0
-    flow._drag_trail.append((time.monotonic(), 11.0))  # 1 album in 50 ms
-    release = type("E", (), {"position": lambda self: QPointF(450 - spacing, 200)})()
-    flow.mouseReleaseEvent(release)
-    assert flow.target > 11  # it glides on

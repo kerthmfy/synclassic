@@ -9,18 +9,15 @@
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: default; }
   canvas { width: 100%; height: 100%; display: block; }
   #name {
-    position: fixed; left: 16px; bottom: 14px; color: #fff; opacity: 0; transition: opacity .6s;
+    position: fixed; left: 16px; bottom: 14px; color: #fff; max-width: calc(100% - 32px);
     font: 13px -apple-system, "Helvetica Neue", Helvetica, sans-serif; text-shadow: 0 1px 3px #000;
-    pointer-events: none;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; opacity: .8;
   }
 </style>
 <script src="isSupported.min.js"></script>
 <script src="butterchurn.min.js"></script>
 <script src="butterchurnExtraImages.min.js"></script>
-<script src="butterchurnPresets.min.js"></script>
-<script src="butterchurnPresetsExtra.min.js"></script>
-<script src="butterchurnPresetsExtra2.min.js"></script>
-<script src="butterchurnPresetsMD1.min.js"></script>
+<script src="butterchurnCalmPresets.min.js"></script>
 </head>
 <body>
 <canvas id="screen"></canvas>
@@ -31,7 +28,8 @@ window.milkdropStatus = "loading";
 const canvas = document.getElementById("screen");
 const label = document.getElementById("name");
 const CHANGE_EVERY_MS = 20000;
-const BLEND_S = 2.7;
+const MAX_WIDTH = 1280, MAX_HEIGHT = 720;  // cap the WebGL buffers; CSS still fills the view
+const HISTORY = 20;
 const wave = new Uint8Array(1024).fill(128);  // the song's sound, 0-255 with silence at 128
 let visualizer = null, presets = {}, names = [], history = [], at = -1;
 let locked = false, nextChange = 0, running = false;
@@ -43,34 +41,28 @@ function feed(base64) {  // called by Synclassic about 30 times a second
   for (let i = 0; i < wave.length && i < bytes.length; i++) wave[i] = bytes.charCodeAt(i);
 }
 
-function say(text) {
-  label.textContent = text;
-  label.style.opacity = 1;
-  clearTimeout(say.timer);
-  say.timer = setTimeout(() => { label.style.opacity = 0; }, 3500);
-}
-
-function show(index, blend) {
+function show(index) {
   at = index;
   const name = names[history[at]];
-  visualizer.loadPreset(presets[name], blend);
-  say(name);
+  visualizer.loadPreset(presets[name], 0);  // instant, no crossfade
+  label.textContent = name;
   nextChange = performance.now() + CHANGE_EVERY_MS;
 }
 
-function next(blend) {
-  if (at < history.length - 1) { show(at + 1, blend); return; }
+function next() {
+  if (at < history.length - 1) { show(at + 1); return; }
   let pick;
   do { pick = Math.floor(Math.random() * names.length); } while (names.length > 1 && pick === history[at]);
   history.push(pick);
-  show(history.length - 1, blend);
+  if (history.length > HISTORY) history = history.slice(-20);
+  show(history.length - 1);
 }
 
 function previous() {
-  if (at > 0) show(at - 1, 0);
+  if (at > 0) show(at - 1);
 }
 
-function song(title) {  // the song's name drifts across, like MilkDrop did
+function song(title) {  // the name animates in and blends away, as in the original MilkDrop
   if (visualizer && title) visualizer.launchSongTitleAnim(title);
 }
 
@@ -86,7 +78,7 @@ function fullScreen() {
 }
 
 function fit() {
-  const ratio = window.devicePixelRatio || 1;
+  const ratio = Math.min(1, MAX_WIDTH / innerWidth, MAX_HEIGHT / innerHeight);
   const width = Math.max(1, Math.floor(innerWidth * ratio)), height = Math.max(1, Math.floor(innerHeight * ratio));
   canvas.width = width;
   canvas.height = height;
@@ -95,16 +87,15 @@ function fit() {
 
 function frame() {
   if (!running) return;
-  if (!locked && performance.now() > nextChange) next(BLEND_S);
+  if (!locked && performance.now() > nextChange) next();
   visualizer.render({ audioLevels: { timeByteArray: wave, timeByteArrayL: wave, timeByteArrayR: wave } });
   requestAnimationFrame(frame);
 }
 
 addEventListener("keydown", (event) => {
-  if (event.key === "ArrowRight" || event.key === "n") next(0);
-  else if (event.key === " ") next(BLEND_S);
+  if (event.key === "ArrowRight" || event.key === "n" || event.key === " ") next();
   else if (event.key === "ArrowLeft" || event.key === "p") previous();
-  else if (event.key === "l") { locked = !locked; say(locked ? "Staying on this one" : "Changing every 20 seconds"); }
+  else if (event.key === "l") locked = !locked;
   else if (event.key === "f") fullScreen();
   else if (event.key === "Escape" && document.fullscreenElement) document.exitFullscreen();
 });
@@ -115,14 +106,12 @@ try {
   if (!unwrap(isSupported)()) throw new Error("no WebGL 2");
   fit();
   visualizer = unwrap(butterchurn).createVisualizer(new AudioContext(), canvas, {
-    width: canvas.width, height: canvas.height, pixelRatio: 1, textureRatio: 1,
+    width: canvas.width, height: canvas.height, pixelRatio: 1, textureRatio: 0.5,
   });
   visualizer.loadExtraImages(unwrap(butterchurnExtraImages).getImages());
-  for (const pack of [butterchurnPresets, butterchurnPresetsExtra, butterchurnPresetsExtra2, butterchurnPresetsMD1]) {
-    Object.assign(presets, unwrap(pack).getPresets());
-  }
+  Object.assign(presets, unwrap(butterchurnCalmPresets).getPresets());
   names = Object.keys(presets).sort();
-  next(0);
+  next();
   window.milkdropStatus = "ok";
 } catch (error) {
   window.milkdropStatus = "unsupported: " + error;
