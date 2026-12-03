@@ -102,15 +102,13 @@ this project: the tests use generated tones and the screenshots use demo data.
 Synclassic isn't affiliated with Apple, Spotify, Google / YouTube, Deezer or SoundCloud. Their
 names are trademarks of their owners and are only used to say what Synclassic works with.
 
-It's free software under the GPL-3.0-or-later license and comes without any warranty (see
-[LICENSE](LICENSE)). It backs up your iPod before changing it, but keep your own backups of music
-that matters to you.
+Under the GPL-3.0-or-later license and comes without any warranty (see
+[LICENSE](LICENSE)).
 
 ## AI disclosure
 
-roughly 70-80% of this project were AI assisted with my own supervision and carefully reviewing each of its output. If you're against AI-made tweaks/apps then this is not for you. These were just personal projects of mine that i'd love to share with y'all :)
+Roughly 70-80% of this project were AI assisted with my own supervision and carefully reviewing each of its output. If you're against AI-made tweaks/apps then this is not for you. These were just personal projects of mine that i'd love to share with y'all :)
 
 ## License
 
-Licensed under GPL-3.0-or-later. The banner's font is Inter (SIL Open Font License, see
-`docs/banner/fonts/LICENSE.txt`).
+Licensed under GPL-3.0
