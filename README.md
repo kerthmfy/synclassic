@@ -77,7 +77,7 @@ sure Synclassic can read your iPod safely.
 - Drag songs up and down to change the order. Your order stays.
 - The Spotify login is optional. You only need it for Liked Songs and private playlists.
 - Apple Music or Tidal? Export the playlist as a CSV file with
-  [TuneMyMusic](https://www.tunemymusic.com) and add that file.
+  [TuneMyMusic](https://www.tunemymusic.com) or [Exportify *for spotify](https://exportify.net/) and add that file.
 - Everything works from Terminal too: `synclassic --help`.
 
 Podcasts, Last.fm, Rockbox, settings and everything else are in the **[full guide](GUIDE.md)**.
@@ -102,12 +102,16 @@ this project: the tests use generated tones and the screenshots use demo data.
 Synclassic isn't affiliated with Apple, Spotify, Google / YouTube, Deezer or SoundCloud. Their
 names are trademarks of their owners and are only used to say what Synclassic works with.
 
-Under the GPL-3.0-or-later license and comes without any warranty (see
+Under the GPL-3.0 (see
 [LICENSE](LICENSE)).
 
 ## AI disclosure
 
 Roughly 70-80% of this project were AI assisted with my own supervision and carefully reviewing each of its output. If you're against AI-made tweaks/apps then this is not for you. These were just personal projects of mine that i'd love to share with y'all :)
+
+## Dev Appreciation 
+
+This project wouldn't be possible if [iOpenPod](https://iopenpod.com/) and [CSVMusic](https://github.com/angall1/CSVMusic) didn't existed, big inspiration so thanks to them. please check their works!
 
 ## License
 
