@@ -17,6 +17,7 @@ REFLECTION = 0.3  # share of the cover height mirrored below it
 CACHE_COVERS = 64
 TRACKPAD_SPEED = 1.0  # pixels of swipe per pixel the covers move
 SETTLE_MS = 140  # after the last swipe movement, settle on the nearest album
+MOMENTUM_GAP_S = 0.05  # a swipe "beginning" this soon after one ended is macOS's momentum
 ANNOUNCE_MS = 160  # show the album's songs once the covers rest this long
 FLICK_GLIDE_S = 0.35  # how far a flick carries: its speed for this long
 SIDE_SCALE = 0.72  # side covers sit further back
@@ -58,6 +59,8 @@ class CoverFlowView(QWidget):
         self._placeholder: QImage | None = None
         self._drag_from: tuple[float, float] | None = None
         self._drag_trail: list[tuple[float, float]] = []  # (time, position) while dragging, for the flick
+        self._fingers_up = 0.0  # when the last trackpad swipe ended
+        self._momentum = False  # macOS's momentum scrolling after that: ignored
         self.animation = QVariantAnimation(self)
         self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animation.valueChanged.connect(self._moved)
@@ -160,11 +163,25 @@ class CoverFlowView(QWidget):
     def wheelEvent(self, event):  # noqa: N802
         if not self.visible:
             return
+        phase = event.phase()
+        now = time.monotonic()
+        # After the fingers lift, macOS keeps sending "momentum" scrolling (starting with a Begin a
+        # moment after the End). Following it carried the covers several albums past where you let
+        # go; they stay where your fingers stopped instead.
+        if phase == Qt.ScrollPhase.ScrollBegin:
+            self._momentum = now - self._fingers_up < MOMENTUM_GAP_S
+        if phase == Qt.ScrollPhase.ScrollMomentum or (self._momentum and phase != Qt.ScrollPhase.NoScrollPhase):
+            return
+        if phase == Qt.ScrollPhase.ScrollEnd:
+            self._fingers_up = now
+            self._settle.stop()
+            self.go_to(round(self.position))  # settle on the album under your fingers
+            return
         pixels = event.pixelDelta()
-        if not pixels.isNull():  # a trackpad (and macOS's momentum after the fingers lift)
+        if not pixels.isNull():  # a trackpad
             moved = pixels.x() if abs(pixels.x()) >= abs(pixels.y()) else pixels.y()
             self._slide_to(self.position - moved / max(1.0, self._spacing() * TRACKPAD_SPEED))
-            self._settle.start()
+            self._settle.start()  # in case no End comes
             return
         delta = event.angleDelta()  # a mouse wheel: one album per notch
         step = delta.x() or -delta.y()
