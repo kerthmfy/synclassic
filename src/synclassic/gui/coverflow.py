@@ -4,7 +4,9 @@ the arrow keys (as in iTunes 7, 2007)."""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation, Signal
+import time
+
+from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QTimer, QVariantAnimation, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QLinearGradient, QPainter, QPixmap, QTransform
 from PySide6.QtWidgets import QHBoxLayout, QScrollBar, QVBoxLayout, QWidget
 
@@ -13,6 +15,10 @@ REFLECTION = 0.3  # share of the cover height mirrored below it
 # Covers kept ready to draw (with their reflections), at the current size only: about what fits on
 # screen plus some ahead. Each can be a few MB on a Retina screen, so not every album.
 CACHE_COVERS = 64
+TRACKPAD_SPEED = 1.0  # pixels of swipe per pixel the covers move
+SETTLE_MS = 140  # after the last swipe movement, settle on the nearest album
+ANNOUNCE_MS = 160  # show the album's songs once the covers rest this long
+FLICK_GLIDE_S = 0.35  # how far a flick carries: its speed for this long
 SIDE_SCALE = 0.72  # side covers sit further back
 
 
@@ -51,9 +57,22 @@ class CoverFlowView(QWidget):
         self._cache: dict[tuple[int, int], QPixmap] = {}
         self._placeholder: QImage | None = None
         self._drag_from: tuple[float, float] | None = None
+        self._drag_trail: list[tuple[float, float]] = []  # (time, position) while dragging, for the flick
         self.animation = QVariantAnimation(self)
         self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animation.valueChanged.connect(self._moved)
+        self.animation.finished.connect(self.update)  # one last sharp frame
+        # A trackpad swipe moves the covers with your fingers; once it stops, they settle on the
+        # nearest album.
+        self._settle = QTimer(self)
+        self._settle.setSingleShot(True)
+        self._settle.setInterval(SETTLE_MS)
+        self._settle.timeout.connect(lambda: self.go_to(round(self.position)))
+        # The album's songs are shown once the covers come to rest, not for every album passed.
+        self._announce = QTimer(self)
+        self._announce.setSingleShot(True)
+        self._announce.setInterval(ANNOUNCE_MS)
+        self._announce.timeout.connect(self._announce_current)
 
     # --- data -----------------------------------------------------------------------------------
 
@@ -96,8 +115,8 @@ class CoverFlowView(QWidget):
         changed = slot != self.target
         self.target = slot
         self.animation.stop()
-        if animate:
-            self.animation.setDuration(int(min(900, 220 + 90 * abs(slot - self.position))))
+        if animate and abs(slot - self.position) > 0.001:
+            self.animation.setDuration(int(min(900, 260 + 70 * abs(slot - self.position))))
             self.animation.setStartValue(float(self.position))
             self.animation.setEndValue(float(slot))
             self.animation.start()
@@ -105,7 +124,24 @@ class CoverFlowView(QWidget):
             self.position = float(slot)
             self.update()
         if changed:
-            self.current_changed.emit(self.visible[slot])
+            if animate:
+                self._announce.start()
+            else:
+                self._announce_current()
+
+    def _announce_current(self) -> None:
+        if self.visible:
+            self.current_changed.emit(self.visible[self.target])
+
+    def moving(self) -> bool:
+        return self.animation.state() == QVariantAnimation.State.Running or self._drag_from is not None \
+            or self._settle.isActive()
+
+    def _slide_to(self, position: float) -> None:
+        """Follow a finger or the pointer: no animation, the covers are where you put them."""
+        self.animation.stop()
+        self.position = max(0.0, min(len(self.visible) - 1.0, position))
+        self.update()
 
     def _moved(self, value) -> None:
         self.position = float(value)
@@ -122,23 +158,34 @@ class CoverFlowView(QWidget):
             super().keyPressEvent(event)
 
     def wheelEvent(self, event):  # noqa: N802
-        delta = event.angleDelta()
+        if not self.visible:
+            return
+        pixels = event.pixelDelta()
+        if not pixels.isNull():  # a trackpad (and macOS's momentum after the fingers lift)
+            moved = pixels.x() if abs(pixels.x()) >= abs(pixels.y()) else pixels.y()
+            self._slide_to(self.position - moved / max(1.0, self._spacing() * TRACKPAD_SPEED))
+            self._settle.start()
+            return
+        delta = event.angleDelta()  # a mouse wheel: one album per notch
         step = delta.x() or -delta.y()
         if step:
             self.go_to(self.target + (1 if step > 0 else -1))
 
     def mousePressEvent(self, event):  # noqa: N802
         self.setFocus()
+        self._settle.stop()
+        self.animation.stop()  # catch the covers mid-glide
         self._drag_from = (event.position().x(), self.position)
+        self._drag_trail = [(time.monotonic(), self.position)]
 
     def mouseMoveEvent(self, event):  # noqa: N802
         if self._drag_from is None:
             return
         start_x, start_position = self._drag_from
         moved = (start_x - event.position().x()) / max(1.0, self._spacing())
-        self.animation.stop()
-        self.position = max(0.0, min(len(self.visible) - 1.0, start_position + moved))
-        self.update()
+        self._slide_to(start_position + moved)
+        now = time.monotonic()
+        self._drag_trail = [(t, p) for t, p in self._drag_trail if now - t < 0.1] + [(now, self.position)]
 
     def mouseReleaseEvent(self, event):  # noqa: N802
         if self._drag_from is None:
@@ -152,7 +199,10 @@ class CoverFlowView(QWidget):
                     self.activated.emit(self.current())
                 self.go_to(slot)
             return
-        self.go_to(round(self.position))
+        # A flick keeps going with the speed it had, then eases to a stop on an album.
+        (t0, p0), (t1, p1) = self._drag_trail[0], self._drag_trail[-1]
+        speed = (p1 - p0) / (t1 - t0) if t1 - t0 > 0.01 and time.monotonic() - t1 < 0.08 else 0.0
+        self.go_to(round(self.position + speed * FLICK_GLIDE_S))
 
     def mouseDoubleClickEvent(self, event):  # noqa: N802
         if self.current() is not None:
@@ -215,7 +265,6 @@ class CoverFlowView(QWidget):
     def paintEvent(self, event):  # noqa: N802
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         background = QLinearGradient(0, 0, 0, self.height())
         background.setColorAt(0, QColor("#000000"))
         background.setColorAt(0.75, QColor("#0b0b0b"))
@@ -225,9 +274,11 @@ class CoverFlowView(QWidget):
             painter.setPen(QColor("#9a9a9a"))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter, "No albums")
             return
+        if not self.moving():  # full quality at rest; while moving, frames come first
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
         size = self._size()
         top = self.height() * 0.05
-        spread = int(self.width() / max(1.0, self._spacing())) + 3
+        spread = int(self.width() / 2 / max(1.0, self._spacing())) + 3  # only the covers that can show
         first, last = max(0, int(self.position) - spread), min(len(self.visible) - 1, int(self.position) + spread)
         order = sorted(range(first, last + 1), key=lambda slot: -abs(slot - self.position))  # far ones first
         pixel_size = int(size * self.devicePixelRatioF())

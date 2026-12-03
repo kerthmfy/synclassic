@@ -568,7 +568,8 @@ def test_cover_flow_moves_and_shows_the_album(app):
     page.show_view("flow")
     page.set_cover(1, QImage(50, 50, QImage.Format.Format_RGB32))
     page.flow.view.keyPressEvent(QKeyEvent(QEvent.Type.KeyPress, Qt.Key.Key_Right, Qt.KeyboardModifier.NoModifier))
-    assert page.flow.view.current() == 1 and page.songs.song_ids_in_view() == [1]
+    assert page.flow.view.current() == 1
+    assert wait_until(app, lambda: page.songs.song_ids_in_view() == [1], 3)  # once the covers come to rest
     page.filter("Album 2")
     assert page.flow.view.visible == [2]
     page.grab()  # draws without errors
@@ -976,3 +977,38 @@ def test_the_lcd_follows_the_appearance(app):
     finally:
         theme.apply(app, "aqua")
         window.close()
+
+
+def test_cover_flow_follows_a_swipe_and_glides_after_a_flick(app):
+    import time
+
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+
+    from synclassic.gui.coverflow import CoverFlowView
+
+    flow = CoverFlowView()
+    flow.resize(900, 400)
+    flow.set_items([(f"Album {n}", "A") for n in range(30)])
+    shown = []
+    flow.current_changed.connect(shown.append)
+    spacing = flow._spacing()
+
+    def swipe(dx):
+        return QWheelEvent(QPointF(450, 200), QPointF(450, 200), QPoint(int(dx), 0), QPoint(int(dx), 0),
+                           Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier, Qt.ScrollPhase.ScrollUpdate, False)
+
+    for _ in range(5):  # fingers moving left: the covers follow, a little at a time, no jumps
+        flow.wheelEvent(swipe(-spacing * 0.5))
+    assert abs(flow.position - 2.5) < 0.01 and flow.moving()
+    assert wait_until(app, lambda: not flow.moving() and flow.position in (2.0, 3.0), 3)  # settles on an album
+    assert wait_until(app, lambda: shown, 3) and len(shown) == 1  # the songs load once, at the end
+
+    # A quick drag that lets go while still moving carries on past where the pointer stopped.
+    flow.go_to(10, animate=False)
+    flow._drag_from, flow._drag_trail = (450.0, 10.0), [(time.monotonic() - 0.05, 10.0)]
+    flow.position = 11.0
+    flow._drag_trail.append((time.monotonic(), 11.0))  # 1 album in 50 ms
+    release = type("E", (), {"position": lambda self: QPointF(450 - spacing, 200)})()
+    flow.mouseReleaseEvent(release)
+    assert flow.target > 11  # it glides on
