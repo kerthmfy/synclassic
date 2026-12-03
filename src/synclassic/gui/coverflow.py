@@ -15,11 +15,11 @@ REFLECTION = 0.3  # share of the cover height mirrored below it
 # Covers kept ready to draw (with their reflections), at the current size only: about what fits on
 # screen plus some ahead. Each can be a few MB on a Retina screen, so not every album.
 CACHE_COVERS = 64
-TRACKPAD_SPEED = 1.0  # pixels of swipe per pixel the covers move
+TRACKPAD_SPEED = 0.5  # how many pixels of swipe move the covers one spacing (smaller: faster)
 SETTLE_MS = 140  # after the last swipe movement, settle on the nearest album
 MOMENTUM_GAP_S = 0.05  # a swipe "beginning" this soon after one ended is macOS's momentum
 ANNOUNCE_MS = 160  # show the album's songs once the covers rest this long
-FLICK_GLIDE_S = 0.35  # how far a flick carries: its speed for this long
+FLICK_GLIDE_S = 0.3  # how far a flick or swipe carries after letting go: its speed for this long
 SIDE_SCALE = 0.72  # side covers sit further back
 
 
@@ -61,6 +61,7 @@ class CoverFlowView(QWidget):
         self._drag_trail: list[tuple[float, float]] = []  # (time, position) while dragging, for the flick
         self._fingers_up = 0.0  # when the last trackpad swipe ended
         self._momentum = False  # macOS's momentum scrolling after that: ignored
+        self._swipe_trail: list[tuple[float, float]] = []  # (time, position) during a swipe
         self.animation = QVariantAnimation(self)
         self.animation.setEasingCurve(QEasingCurve.Type.OutCubic)
         self.animation.valueChanged.connect(self._moved)
@@ -175,12 +176,16 @@ class CoverFlowView(QWidget):
         if phase == Qt.ScrollPhase.ScrollEnd:
             self._fingers_up = now
             self._settle.stop()
-            self.go_to(round(self.position))  # settle on the album under your fingers
+            self._glide(self._swipe_trail)  # glide on with the fingers' speed, onto an album
+            self._swipe_trail = []
             return
         pixels = event.pixelDelta()
         if not pixels.isNull():  # a trackpad
+            if phase == Qt.ScrollPhase.ScrollBegin:
+                self._swipe_trail = []
             moved = pixels.x() if abs(pixels.x()) >= abs(pixels.y()) else pixels.y()
             self._slide_to(self.position - moved / max(1.0, self._spacing() * TRACKPAD_SPEED))
+            self._swipe_trail = [(t, p) for t, p in self._swipe_trail if now - t < 0.1] + [(now, self.position)]
             self._settle.start()  # in case no End comes
             return
         delta = event.angleDelta()  # a mouse wheel: one album per notch
@@ -216,9 +221,16 @@ class CoverFlowView(QWidget):
                     self.activated.emit(self.current())
                 self.go_to(slot)
             return
-        # A flick keeps going with the speed it had, then eases to a stop on an album.
-        (t0, p0), (t1, p1) = self._drag_trail[0], self._drag_trail[-1]
-        speed = (p1 - p0) / (t1 - t0) if t1 - t0 > 0.01 and time.monotonic() - t1 < 0.08 else 0.0
+        self._glide(self._drag_trail)
+
+    def _glide(self, trail: list[tuple[float, float]]) -> None:
+        """Let go: keep going with the speed you had (from the last moments of `trail`), easing to a
+        stop on the nearest album there, in one smooth motion."""
+        speed = 0.0
+        if len(trail) >= 2:
+            (t0, p0), (t1, p1) = trail[0], trail[-1]
+            if t1 - t0 > 0.01 and time.monotonic() - t1 < 0.08:  # still moving when you let go
+                speed = (p1 - p0) / (t1 - t0)
         self.go_to(round(self.position + speed * FLICK_GLIDE_S))
 
     def mouseDoubleClickEvent(self, event):  # noqa: N802
