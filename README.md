@@ -109,9 +109,6 @@ Under the GPL-3.0 (see
 
 Roughly 70-80% of this project were AI assisted with my own supervision and carefully reviewing each of its output. If you're against AI-made tweaks/apps then this is not for you. These were just personal projects of mine that i'd love to share with y'all :)
 
-## Dev Appreciation 
-
-This project wouldn't be possible if [iOpenPod](https://iopenpod.com/) and [CSVMusic](https://github.com/angall1/CSVMusic) didn't existed, big inspiration so thanks to them. please check their works!
 
 ## License
 
