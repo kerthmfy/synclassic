@@ -72,3 +72,29 @@ def test_rank_returns_choices_best_first_without_duplicates():
     choices = matcher.rank(track)
     assert [c.candidate.video_id for c in choices] == ["aaaaaaaaaaa", "bbbbbbbbbbb"]
     assert choices[0].score > choices[1].score
+
+
+def test_confident_song_is_preferred_over_video():
+    track = Track("Digital Love", ["Daft Punk"], duration_ms=301_000)
+    searches = []
+
+    def search(query, kind):
+        searches.append(kind)
+        return {"songs": [result("audio", "Digital Love", ["Daft Punk"], 301)],
+                "videos": [result("video", "Digital Love", ["Daft Punk"], 301, kind="video")]}[kind]
+
+    best = Matcher(search).match(track)
+    assert best.candidate.video_id == "audio"
+    assert best.status == "matched"
+    assert "videos" not in searches
+
+
+def test_video_is_used_when_no_good_song_matches():
+    track = Track("Digital Love", ["Daft Punk"], duration_ms=301_000)
+    matcher = Matcher(fake_search({
+        "songs": [result("cover", "Digital Love", ["Another Artist"], 301)],
+        "videos": [result("video", "Digital Love", ["Daft Punk"], 301, kind="video")],
+    }))
+    best = matcher.match(track)
+    assert best.candidate.video_id == "video"
+    assert best.status == "matched"
