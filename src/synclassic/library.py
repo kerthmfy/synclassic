@@ -97,6 +97,8 @@ def track_key(track: Track) -> str:
         return f"spotify:{track.spotify_id}"
     if track.local_path:
         return f"file:{track.local_path}"
+    if track.youtube_id:
+        return f"youtube:{track.youtube_id}"
     artist = normalize(track.primary_artist)
     return f"text:{artist}|{core_title(track.title)}"
 

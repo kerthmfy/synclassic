@@ -24,6 +24,7 @@ class Track:
     genre: str = ""
     # Set when the song already exists as a file on this computer (M3U imports).
     local_path: str | None = None
+    youtube_id: str | None = None  # an explicitly selected YouTube recording
 
     @property
     def artist(self) -> str:

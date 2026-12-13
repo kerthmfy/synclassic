@@ -174,8 +174,9 @@ def process_track(
     library: Library, item: LibraryTrack, settings: Settings, matcher: Matcher, say: Say
 ) -> str:
     """Match (if needed), download and tag one song. Returns its new status."""
-    if item.manual and item.video_id:
-        result = MatchResult(Candidate(item.video_id, "", []), 1.0, "matched", ["chosen by you"])
+    if item.track.youtube_id or (item.manual and item.video_id):  # a recording you picked: download it as it is
+        video_id = item.video_id if item.manual and item.video_id else item.track.youtube_id
+        result = MatchResult(Candidate(video_id, "", []), 1.0, "matched", ["chosen by you"])
         return save_candidate(library, item, result, settings, say, manual=True)
     try:
         result = matcher.match(item.track)

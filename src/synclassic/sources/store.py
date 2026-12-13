@@ -10,6 +10,9 @@ dates, genres) and 1000 px covers.
 
 Gotten albums become a collection each; single songs go to "Songs I Got". On the iPod they show
 under Albums, Artists and Songs; they aren't made into iPod playlists.
+
+The YouTube tab searches YouTube Music itself (songs first, then videos) and keeps the exact
+recording you pick, which is how songs the catalogues lack get in.
 """
 
 from __future__ import annotations
@@ -50,6 +53,7 @@ class StoreSong:
     genre: str
     artwork: str
     explicit: bool
+    youtube_kind: str = ""  # selected YouTube search result: song or video
 
 
 @dataclass
@@ -245,6 +249,33 @@ def search_songs(term: str, where: str | None = None, session=None, limit: int =
     return found
 
 
+def search_youtube(term: str, search=None) -> list[StoreSong]:
+    """YouTube Music songs first, followed by videos, preserving the chosen recording."""
+    from synclassic.matcher import Matcher, candidate_from_result
+
+    search = search or Matcher().search
+    songs, seen = [], set()
+    for kind in ("songs", "videos"):
+        for raw in search(term, kind):
+            candidate = candidate_from_result(raw)
+            if not candidate or candidate.video_id in seen:
+                continue
+            seen.add(candidate.video_id)
+            title = candidate.title
+            if " - " in title:  # "Artist - Song" on a channel of that artist: the song's name is the rest
+                first, rest = title.split(" - ", 1)
+                if rest.strip() and any(normalize(first) == normalize(a) for a in candidate.artists):
+                    title = rest.strip()
+            songs.append(StoreSong(
+                id=f"yt:{candidate.video_id}", title=title,
+                artist=", ".join(candidate.artists), album=candidate.album, album_artist="", album_id="",
+                track_number=0, disc_number=0, duration_ms=(candidate.duration_s or 0) * 1000,
+                release_date="", genre="", artwork=candidate.thumbnail or "", explicit=bool(candidate.explicit),
+                youtube_kind="video" if kind == "videos" else "song",
+            ))
+    return songs
+
+
 def search_albums(term: str, where: str | None = None, session=None, limit: int = 50) -> list[StoreAlbum]:
     found, errors = [], []
     for search in (lambda: deezer_albums(term, session, limit), lambda: apple_albums(term, country(where), session, limit)):
@@ -283,6 +314,7 @@ def to_track(song: StoreSong) -> Track:
         album_artist=song.album_artist, duration_ms=song.duration_ms or None, track_number=song.track_number or None,
         disc_number=song.disc_number or None, release_date=song.release_date, explicit=song.explicit,
         cover_url=song.artwork or None, genre=song.genre,
+        youtube_id=song.id[3:] if song.id.startswith("yt:") else None,
     )
 
 

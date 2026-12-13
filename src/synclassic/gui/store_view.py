@@ -90,6 +90,7 @@ def _icon(image: QImage, size: int) -> QIcon:
 class FindMusicPage(QWidget):
     get_song = Signal(object)  # StoreSong
     get_album = Signal(object, list)  # StoreAlbum, [StoreSong]
+    add_files = Signal()
 
     def __init__(self, country: Callable[[], str], in_library: Callable[[object], bool], parent=None):
         super().__init__(parent)
@@ -110,7 +111,7 @@ class FindMusicPage(QWidget):
         self.query.returnPressed.connect(self.search)
         row.addWidget(self.query, 1)
         self.kind_buttons = {}
-        for kind, label in (("songs", "Songs"), ("albums", "Albums")):
+        for kind, label in (("songs", "Songs"), ("youtube", "YouTube"), ("albums", "Albums")):
             button = QPushButton(label)
             button.setCheckable(True)
             button.clicked.connect(lambda _=False, k=kind: self.set_kind(k))
@@ -119,6 +120,10 @@ class FindMusicPage(QWidget):
         from synclassic import destinations
         from synclassic.gui.add_dialog import destination_box
 
+        self.add_files_button = QPushButton("Add Your Music…")
+        self.add_files_button.setToolTip("Add music files from your Mac or an external drive")
+        self.add_files_button.clicked.connect(self.add_files.emit)
+        row.addWidget(self.add_files_button)
         row.addSpacing(10)
         row.addWidget(QLabel("Save to:"))
         self.save_to = destination_box()  # for what you Get here (songs share one list, albums each have their own)
@@ -216,8 +221,8 @@ class FindMusicPage(QWidget):
         self.kind = kind
         for name, button in self.kind_buttons.items():
             button.setChecked(name == kind)
-        self.stack.setCurrentIndex(0 if kind == "songs" else 1)
-        if self.query.text().strip() and ((kind == "songs" and not self.songs) or (kind == "albums" and not self.albums)):
+        self.stack.setCurrentIndex(0 if kind in ("songs", "youtube") else 1)
+        if self.query.text().strip() and ((kind in ("songs", "youtube") and not self.songs) or (kind == "albums" and not self.albums)):
             self.search()
 
     def search(self) -> None:
@@ -231,6 +236,8 @@ class FindMusicPage(QWidget):
         def work(task):
             if kind == "songs":
                 found = store.search_songs(term, country)
+            elif kind == "youtube":
+                found = store.search_youtube(term)
             else:
                 found = store.search_albums(term, country)
             return found
@@ -238,11 +245,12 @@ class FindMusicPage(QWidget):
         def done(found):
             if generation != self._generation:
                 return
-            if kind == "songs":
-                self.show_songs(found)
-            else:
+            if kind == "albums":
                 self.show_albums(found)
-            self.status.setText(f"{len(found)} {kind} for “{term}”" if found else f"Nothing found for “{term}”. "
+            else:
+                self.show_songs(found)
+            what = {"youtube": "YouTube results"}.get(kind, kind)
+            self.status.setText(f"{len(found)} {what} for “{term}”" if found else f"Nothing found for “{term}”. "
                                 "Try fewer or other words.")
 
         run_in_background(self, work, done, lambda error: self.status.setText(str(error)))
@@ -279,7 +287,8 @@ class FindMusicPage(QWidget):
         self.songs = songs
         self.song_list.clear()
         for song in songs:
-            row = QTreeWidgetItem(["", song.title + (" (Explicit)" if song.explicit else ""), song.artist, song.album,
+            row = QTreeWidgetItem(["", song.title + (" (Explicit)" if song.explicit else "")
+                                   + (" · Video" if song.youtube_kind == "video" else ""), song.artist, song.album,
                                    fmt_time(song.duration_ms / 1000) if song.duration_ms else "", ""])
             row.setSizeHint(0, QSize(THUMB, THUMB + 6))
             self.song_list.addTopLevelItem(row)

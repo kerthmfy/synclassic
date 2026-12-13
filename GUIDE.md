@@ -125,6 +125,12 @@ iPod playlists). Apple's country is your Mac's region unless you set one in Sett
 (`synclassic config store_country PH`). Terminal: `synclassic find albums daft punk discovery`,
 then `synclassic get album <id>`.
 
+**YouTube** (the tab next to Songs and Albums) searches YouTube Music itself: songs first, then
+videos, marked "· Video" (live versions, unreleased songs, a video of a song the catalogues don't
+have). **Get** downloads that very recording, so what you pick is what you get; it's saved in the
+format you chose in [Settings](#settings). **Add Your Music…** in the same window opens Add Songs
+(File → Add Songs from Your Mac…), for songs you already have.
+
 ### Long playlists without logging in
 
 Spotify only shares the first 100 songs of a playlist with apps that aren't logged in. For

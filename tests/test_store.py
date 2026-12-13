@@ -6,7 +6,7 @@ import pytest
 
 from synclassic import config, update
 from synclassic.ipod import itunesdb, sync
-from synclassic.library import Library
+from synclassic.library import Library, track_key
 from synclassic.sources import store
 from tests.conftest import make_audio
 from tests.test_ipod_sync import ipod, read_db  # noqa: F401
@@ -149,3 +149,31 @@ def test_getting_songs_and_albums(tmp_path, ipod, monkeypatch):
     db = read_db(ipod)
     assert {"One More Time", "Aerodynamic"} <= {s.title for s in itunesdb.songs(db)}
     assert not any(p.name in (collection.name, store.SONGS_NAME) for p in itunesdb.playlists(db, 2))
+
+
+
+def test_youtube_search_prefers_songs_then_videos():
+    def search(term, kind):
+        return [{"videoId": "song1", "title": "Official Song", "artists": [{"name": "Daft Punk"}],
+                 "duration_seconds": 200, "resultType": "song"}] if kind == "songs" else [
+            {"videoId": "clip1", "title": "Daft Punk - Unreleased", "artists": [{"name": "Daft Punk"}],
+             "duration_seconds": 200, "resultType": "video"},
+            {"videoId": "song1", "title": "Official Song", "artists": [{"name": "Daft Punk"}],
+             "duration_seconds": 200, "resultType": "song"}]
+
+    songs = store.search_youtube("daft punk", search)
+    assert [(s.id, s.youtube_kind) for s in songs] == [("yt:song1", "song"), ("yt:clip1", "video")]
+    assert [s.title for s in songs] == ["Official Song", "Unreleased"]  # "Artist - Song" without the artist
+    # The song keeps its own recording (no searching again); the video is downloaded as it is.
+    assert store.to_track(songs[0]).youtube_id == "song1"
+    assert store.to_track(songs[1]).youtube_id == "clip1"
+    assert track_key(store.to_track(songs[1])) == "youtube:clip1"
+
+
+def test_youtube_song_details_and_key():
+    song = store.StoreSong(id="yt:clip1", title="Unreleased", artist="Daft Punk", album="", album_artist="",
+                           album_id="", track_number=0, disc_number=0, duration_ms=200_000, release_date="",
+                           genre="", artwork="", explicit=False, youtube_kind="video")
+    assert store.song_details(song) is song
+    track = store.to_track(song)
+    assert (track.title, track.artists, track.youtube_id) == ("Unreleased", ["Daft Punk"], "clip1")

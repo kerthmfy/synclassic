@@ -517,6 +517,7 @@ class MainWindow(QMainWindow):
         self.find_page = FindMusicPage(lambda: load_settings().store_country, self._in_library)
         self.find_page.get_song.connect(self.get_store_song)
         self.find_page.get_album.connect(self.get_store_album)
+        self.find_page.add_files.connect(self.add_own_songs)
         self.stack.addWidget(self.find_page)  # 9
         for table in self._ipod_tables():
             table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
