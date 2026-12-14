@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 )
 
 from synclassic.gui.picker_dialog import fmt_time
+from synclassic.gui.widgets import FlowRow
 from synclassic.gui.workers import run_in_background
 from synclassic.sources import store
 
@@ -110,26 +111,29 @@ class FindMusicPage(QWidget):
         self.query.setPlaceholderText("Search for a song, album or artist")
         self.query.returnPressed.connect(self.search)
         row.addWidget(self.query, 1)
+        kinds = FlowRow()  # a narrow window wraps them under the box instead of cutting them off
         self.kind_buttons = {}
         for kind, label in (("songs", "Songs"), ("youtube", "YouTube"), ("albums", "Albums")):
             button = QPushButton(label)
             button.setCheckable(True)
             button.clicked.connect(lambda _=False, k=kind: self.set_kind(k))
-            row.addWidget(button)
+            kinds.addWidget(button)
             self.kind_buttons[kind] = button
+        row.addWidget(kinds)
+        layout.addLayout(row)
         from synclassic import destinations
         from synclassic.gui.add_dialog import destination_box
 
+        save_row = FlowRow()
         self.add_files_button = QPushButton("Add Your Music…")
         self.add_files_button.setToolTip("Add music files from your Mac or an external drive")
         self.add_files_button.clicked.connect(self.add_files.emit)
-        row.addWidget(self.add_files_button)
-        row.addSpacing(10)
-        row.addWidget(QLabel("Save to:"))
+        save_row.addWidget(self.add_files_button)
+        save_row.addWidget(QLabel("Save to:"))
         self.save_to = destination_box()  # for what you Get here (songs share one list, albums each have their own)
         self.save_to.setCurrentIndex(max(0, self.save_to.findData(destinations.default())))
-        row.addWidget(self.save_to)
-        layout.addLayout(row)
+        save_row.addWidget(self.save_to)
+        layout.addWidget(save_row)
         self.status = QLabel("Search the music catalogue, then Get a song or a whole album. It downloads like your "
                              "playlists' songs, to this Mac or straight to your iPod (Save to).")
         self.status.setWordWrap(True)
