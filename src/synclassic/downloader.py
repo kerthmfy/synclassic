@@ -7,6 +7,7 @@ import shutil
 import tempfile
 from dataclasses import dataclass, replace
 
+from synclassic import ytcookies
 from synclassic.config import Settings
 
 # What yt-dlp says when the browser chosen for YouTube sign-in has no cookie database (not installed, never opened).
@@ -65,21 +66,11 @@ def _ydl_options(settings: Settings, workdir: pathlib.Path) -> dict:
         js_runtimes["node"] = {}
     if js_runtimes:
         options["js_runtimes"] = js_runtimes
-    cookies = cookies_for(settings.cookies_from_browser)
-    if cookies:
-        options["cookiesfrombrowser"] = cookies
+    try:
+        options.update(ytcookies.cookie_options(settings.cookies_from_browser, workdir))
+    except ytcookies.CookiesUnavailable:
+        pass  # the chosen browser's cookies can't be read: download without them
     return options
-
-
-def cookies_for(browser: str) -> tuple | None:
-    """yt-dlp's `cookiesfrombrowser` for our setting. Helium is Chromium-based and keeps its
-    profile in a folder of its own, so Chromium's reader is pointed at it."""
-    if not browser:
-        return None
-    if browser == "helium":
-        profile = pathlib.Path.home() / "Library" / "Application Support" / "net.imput.helium"
-        return ("chromium", str(profile))
-    return (browser,)
 
 
 def _extract(video_id: str, options: dict) -> dict:

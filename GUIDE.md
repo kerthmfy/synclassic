@@ -46,7 +46,7 @@ synclassic add "~/Downloads/Road Trip.m3u8" ~/Downloads/export.csv
 | Input | Login needed? | Notes |
 | --- | --- | --- |
 | Spotify playlist / album / track link | No | Playlists over 100 songs are read in full by the full-playlist reader (below). |
-| YouTube Music or YouTube playlist / album / video link | No* | Read with yt-dlp. Public or unlisted playlists work; your own private ones too when a browser is chosen in Settings → YouTube sign-in from (you must be signed in to YouTube there). YouTube's own Liked Music list isn't readable yet. |
+| YouTube Music or YouTube playlist / album / video link | No* | Read with yt-dlp. Public or unlisted playlists work. Your own private playlists and Liked Music (paste `https://music.youtube.com/playlist?list=LM`) work when the browser you're signed in to YouTube with is chosen in Settings → YouTube sign-in from. |
 | SoundCloud playlist (set) / track link | No | Read with yt-dlp. Public sets; songs only offered as 30-second previews are still found on YouTube Music. |
 | `liked` (your Liked Songs) | Yes | |
 | Your own playlists, any length | Yes | `synclassic add --all-mine` adds Liked Songs plus every playlist you own. |

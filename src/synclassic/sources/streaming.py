@@ -2,8 +2,9 @@
 
 Both are read with yt-dlp, which Synclassic already uses to download songs and which is kept up
 to date for these sites. YouTube links also use the browser chosen for YouTube sign-in (Settings),
-so your own private and unlisted playlists can be read. (Deezer links used to be read from its
-public API; Deezer is closing that API, so playlists added from a Deezer link are no longer updated.)
+so your own private and unlisted playlists, and Liked Music, can be read. (Deezer links used to be
+read from its public API; Deezer is closing that API, so playlists added from a Deezer link are no
+longer updated.)
 
 Each song is then found and downloaded like a Spotify song (matched on YouTube Music by artist,
 title and length). Tidal and Apple Music aren't here: see GUIDE.md ("Other music services").
@@ -83,20 +84,29 @@ def read(kind: str, link: str, extract=None) -> SourcePlaylist:
 
 def _extract(url: str, flat: bool = True) -> dict:
     """Read a link with yt-dlp, with the YouTube sign-in browser when one is chosen (so your own
-    private and unlisted playlists can be read); if that browser isn't on this Mac, without it."""
+    private and unlisted playlists, and Liked Music, can be read); if that browser isn't on this
+    Mac, without it."""
+    import pathlib
+    import tempfile
+
+    from synclassic import ytcookies
     from synclassic.config import load_settings
-    from synclassic.downloader import COOKIES_MISSING, cookies_for
+    from synclassic.downloader import COOKIES_MISSING
 
-    cookies = cookies_for(load_settings().cookies_from_browser)
-    try:
-        return _extract_with(url, flat, cookies)
-    except StreamingError as error:
-        if cookies and COOKIES_MISSING in str(error).lower():
-            return _extract_with(url, flat, None)
-        raise
+    with tempfile.TemporaryDirectory(prefix="synclassic-") as tmp:
+        try:
+            cookies = ytcookies.cookie_options(load_settings().cookies_from_browser, pathlib.Path(tmp))
+        except ytcookies.CookiesUnavailable:
+            cookies = {}
+        try:
+            return _extract_with(url, flat, cookies)
+        except StreamingError as error:
+            if cookies and COOKIES_MISSING in str(error).lower():
+                return _extract_with(url, flat, {})
+            raise
 
 
-def _extract_with(url: str, flat: bool, cookies: tuple | None) -> dict:
+def _extract_with(url: str, flat: bool, cookies: dict | None) -> dict:
     import yt_dlp
 
     class Quiet:  # errors come back as StreamingError, in plain words, instead of being printed
@@ -108,7 +118,7 @@ def _extract_with(url: str, flat: bool, cookies: tuple | None) -> dict:
     options = {"quiet": True, "no_warnings": True, "skip_download": True, "noprogress": True, "logger": Quiet(),
                "extract_flat": "in_playlist" if flat else False}
     if cookies:
-        options["cookiesfrombrowser"] = cookies
+        options.update(cookies)
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
             # A playlist is read flat (each song as listed); a single song without its formats.
@@ -153,8 +163,9 @@ def read_with_ytdlp(kind: str, link: str, extract) -> SourcePlaylist:
     except StreamingError as error:
         lowered = str(error).lower()
         if kind == "youtube" and ("private" in lowered or "does not exist" in lowered):
-            raise StreamingError("This YouTube playlist is private, or doesn't exist. For your own private playlists, "
-                                 "be signed in to YouTube in the browser chosen at Settings → YouTube sign-in from.") from error
+            raise StreamingError("This YouTube playlist is private, or doesn't exist. For your own private playlists "
+                                 "or Liked Music, be signed in to YouTube in the browser chosen at Settings → "
+                                 "YouTube sign-in from.") from error
         raise
     entries = info.get("entries")
     if entries is None:  # a single song

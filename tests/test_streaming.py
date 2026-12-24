@@ -103,7 +103,7 @@ def test_youtube_links_use_the_sign_in_browser_when_one_is_chosen(monkeypatch):
 
     def fake(url, flat, cookies):
         calls.append(cookies)
-        if cookies == ("edge",):
+        if cookies.get("cookiesfrombrowser") == ("edge",):
             raise streaming.StreamingError('could not find edge cookies database in "/x"')  # that browser isn't here
         return {"title": "T", "entries": []}
 
@@ -112,9 +112,9 @@ def test_youtube_links_use_the_sign_in_browser_when_one_is_chosen(monkeypatch):
     settings.cookies_from_browser = "safari"
     config.save_settings(settings)
     assert streaming._extract("https://music.youtube.com/playlist?list=PL1")["title"] == "T"
-    assert calls == [("safari",)]  # the sign-in browser was used to read it
+    assert calls == [{"cookiesfrombrowser": ("safari",)}]  # the sign-in browser was used to read it
     calls.clear()
     settings.cookies_from_browser = "edge"
     config.save_settings(settings)
     assert streaming._extract("https://music.youtube.com/playlist?list=PL1")["title"] == "T"
-    assert calls == [("edge",), None]  # tried with the browser, then without it
+    assert calls == [{"cookiesfrombrowser": ("edge",)}, {}]  # tried with the browser, then without it

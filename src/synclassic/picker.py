@@ -88,17 +88,22 @@ def preview(video_id: str, settings: Settings, wait: Callable[[], object] = inpu
 def stream_url(video_id: str, settings: Settings) -> str | None:
     import yt_dlp
 
-    options = {"format": "bestaudio/best", "quiet": True, "no_warnings": True, "noplaylist": True}
-    from synclassic.downloader import cookies_for
+    import pathlib
+    import tempfile
 
-    cookies = cookies_for(settings.cookies_from_browser)
-    if cookies:
-        options["cookiesfrombrowser"] = cookies
-    try:
-        with yt_dlp.YoutubeDL(options) as ydl:
-            info = ydl.extract_info(f"https://music.youtube.com/watch?v={video_id}", download=False)
-    except Exception:
-        return None
+    from synclassic import ytcookies
+
+    options = {"format": "bestaudio/best", "quiet": True, "no_warnings": True, "noplaylist": True}
+    with tempfile.TemporaryDirectory(prefix="synclassic-") as tmp:
+        try:
+            options.update(ytcookies.cookie_options(settings.cookies_from_browser, pathlib.Path(tmp)))
+        except ytcookies.CookiesUnavailable:
+            pass
+        try:
+            with yt_dlp.YoutubeDL(options) as ydl:
+                info = ydl.extract_info(f"https://music.youtube.com/watch?v={video_id}", download=False)
+        except Exception:
+            return None
     return (info or {}).get("url")
 
 

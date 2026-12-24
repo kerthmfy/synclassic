@@ -51,9 +51,34 @@ def test_a_failed_download_without_the_sign_in_reads_plainly(tmp_path, monkeypat
     assert "YouTube sign-in" in downloader._friendly_error('ERROR: could not find edge cookies database in "/x"')
 
 
-def test_helium_is_read_as_chromium_from_its_own_folder():
-    cookies = downloader.cookies_for("helium")
-    assert cookies[0] == "chromium" and cookies[1].endswith("Library/Application Support/net.imput.helium")
-    assert downloader.cookies_for("safari") == ("safari",) and downloader.cookies_for("") is None
-    options = downloader._ydl_options(settings(cookies_from_browser="helium"), pathlib.Path("/tmp"))
-    assert options["cookiesfrombrowser"] == cookies
+def test_helium_cookies_are_written_for_yt_dlp(tmp_path, monkeypatch):
+    from synclassic import ytcookies
+
+    monkeypatch.setattr(ytcookies, "helium_cookies", lambda: [
+        (".youtube.com", "SID", "abc", "/", 13_500_000_000_000_000, True, True)])
+    options = downloader._ydl_options(settings(cookies_from_browser="helium"), tmp_path)
+    cookie_file = pathlib.Path(options["cookiefile"])
+    assert cookie_file.is_file() and "#HttpOnly_.youtube.com\tTRUE\t/\tTRUE\t" in cookie_file.read_text()
+    assert "cookiesfrombrowser" not in options
+    assert downloader._ydl_options(settings(cookies_from_browser="safari"), tmp_path)["cookiesfrombrowser"] == ("safari",)
+
+
+def test_a_helium_that_cannot_be_read_still_downloads(tmp_path, monkeypatch):
+    from synclassic import ytcookies
+
+    def broken():
+        raise ytcookies.CookiesUnavailable("no keychain entry")
+
+    monkeypatch.setattr(ytcookies, "helium_cookies", broken)
+    options = downloader._ydl_options(settings(cookies_from_browser="helium"), tmp_path)
+    assert "cookiefile" not in options and "cookiesfrombrowser" not in options
+
+
+def test_netscape_cookie_file(tmp_path):
+    from synclassic.ytcookies import write_netscape
+
+    path = tmp_path / "c.txt"
+    write_netscape([(".youtube.com", "SID", "abc", "/", 0, True, False), ("x.com", "empty", "", "/", 0, False, False)], path)
+    lines = [line for line in path.read_text().splitlines() if not line.startswith("# ")]
+    assert lines[-1].split("\t") == [".youtube.com", "TRUE", "/", "TRUE", "0", "SID", "abc"]
+    assert len(lines) == 1  # an empty cookie is left out
