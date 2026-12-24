@@ -1122,7 +1122,8 @@ class MainWindow(QMainWindow):
         if playlist.smart:
             return f"“{playlist.name}” is a smart playlist: its songs come from its rules."
         return (f"“{playlist.name}” is kept in sync by Synclassic, so changes here would be replaced at the next "
-                "sync. Change it where it comes from (Spotify, Deezer…), or remove it from Synclassic's PLAYLISTS.")
+                "sync. Change it where it comes from (Spotify, YouTube Music…), or remove it from Synclassic's "
+                "PLAYLISTS.")
 
     def _ipod_edit(self, text: str, action, select=None, done_message: str = "") -> None:
         """Run a change to the iPod in the background, then reload what's on it."""
@@ -1803,7 +1804,7 @@ class MainWindow(QMainWindow):
             where.append(f"{on_ipod} songs on the iPod")
         answer = QMessageBox.question(
             self, "Fill In Genres & Years",
-            f"Look up the missing genre and year of {' and '.join(where)} (Deezer, then Apple Music)? "
+            f"Look up the missing genre and year of {' and '.join(where)} (Apple Music, then MusicBrainz)? "
             "Nothing that's already filled in is changed. You can stop any time.")
         if answer != QMessageBox.StandardButton.Yes:
             return
@@ -2304,13 +2305,9 @@ class MainWindow(QMainWindow):
     def get_store_song(self, song) -> None:
         from synclassic.sources import store
 
-        def add(detailed):
-            playlist = store.get_song(self.library, detailed)
-            self.library.set_destination(playlist, self.find_page.save_to.currentData())
-            self._download_collection(playlist, f"“{detailed.title}”")
-
-        # Search results from Deezer leave out the track number, release date and genre: look them up first.
-        run_in_background(self, lambda task: store.song_details(song), add, lambda error: add(song))
+        playlist = store.get_song(self.library, song)
+        self.library.set_destination(playlist, self.find_page.save_to.currentData())
+        self._download_collection(playlist, f"“{song.title}”")
 
     def get_store_album(self, album, songs) -> None:
         from synclassic.sources import store

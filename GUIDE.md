@@ -5,7 +5,7 @@ Everything Synclassic can do, in detail. New here? Start with the
 
 ## Using the app
 
-- **＋ Add playlists**: paste a Spotify, Deezer, YouTube Music or SoundCloud link, tick
+- **＋ Add playlists**: paste a Spotify, YouTube Music or SoundCloud link, tick
   playlists from your Spotify account (including Liked Songs), or import an `.m3u8` / `.csv` file.
 - **Add Songs from Your Mac** (File menu, ⌘O, or drag files or folders from Finder onto the song
   list): songs you already have, on this Mac or an external drive, into a playlist you pick or a
@@ -38,7 +38,7 @@ Any of these work. In Terminal you can mix them in one command:
 
 ```bash
 synclassic add https://open.spotify.com/playlist/XXXXXXXXXXXXXXXXXXXXXX
-synclassic add https://www.deezer.com/playlist/XXXXXXXXXX
+synclassic add https://music.youtube.com/playlist?list=OLAK5uy_XXXXXXXXXX
 synclassic add liked
 synclassic add "~/Downloads/Road Trip.m3u8" ~/Downloads/export.csv
 ```
@@ -46,7 +46,6 @@ synclassic add "~/Downloads/Road Trip.m3u8" ~/Downloads/export.csv
 | Input | Login needed? | Notes |
 | --- | --- | --- |
 | Spotify playlist / album / track link | No | Playlists over 100 songs are read in full by the full-playlist reader (below). |
-| Deezer playlist / album / track link | No | Read with Deezer's official public API, any length. The playlist must be public. |
 | YouTube Music or YouTube playlist / album / video link | No | Read with yt-dlp. Public or unlisted playlists. |
 | SoundCloud playlist (set) / track link | No | Read with yt-dlp. Public sets; songs only offered as 30-second previews are still found on YouTube Music. |
 | `liked` (your Liked Songs) | Yes | |
@@ -62,9 +61,14 @@ In the app: **+** → **File or Folder** → **Choose Folder…** for a whole fo
 **Choose File…** / File → **Add Songs from Your Mac** for single songs into a playlist you pick.
 If an external drive isn't connected, its songs stay in your playlists and on the iPod until it's back.
 
-For a Deezer, YouTube Music or SoundCloud link, the songs are found on YouTube Music and
-downloaded from there, the same way as for a Spotify playlist (Spotify itself only gives the song
-list).
+For a YouTube Music or SoundCloud link, the songs are found on YouTube Music and downloaded from
+there, the same way as for a Spotify playlist (Spotify itself only gives the song list).
+
+**Deezer links are no longer read.** Deezer is closing its public API, so Synclassic doesn't
+look there any more. Deezer playlists and albums added before stay in your library, but are no
+longer updated: remove one and add the same playlist from Spotify, YouTube Music or SoundCloud.
+Everything that used to look at Deezer's catalogue (Find Music, genres and years, album art) now
+uses Apple's catalogue, then MusicBrainz.
 
 ### Other music services
 
@@ -73,9 +77,11 @@ working when a site changes its look:
 
 | Service | Included? | Why |
 | --- | --- | --- |
-| Spotify, Deezer | Yes | Official APIs. |
+| Spotify | Yes | Official API. |
+| Apple's catalogue (iTunes Search) | Yes | Free, no account or secret key; used by Find Music, genres and years, and covers. |
+| MusicBrainz (+ Cover Art Archive) | Yes | An open catalogue anyone can read; used for what Apple's doesn't have. |
 | YouTube Music, SoundCloud | Yes | Read with yt-dlp, which Synclassic already uses for downloads and which is kept up to date. |
-| Apple Music | No | Its API needs a paid Apple Developer membership ($99/year) and a secret key that would have to ship inside the app; the only other way is scraping its web pages, which breaks whenever Apple changes them. |
+| Apple Music (your playlists) | No | Its API needs a paid Apple Developer membership ($99/year) and a secret key that would have to ship inside the app; the only other way is scraping its web pages, which breaks whenever Apple changes them. |
 | Tidal | No | Its API needs each user to register a developer app first (like Spotify's login), which is a lot to ask just to read a playlist. |
 | Amazon Music, Pandora, others | No | No public API for playlists: scraping only. |
 
@@ -116,10 +122,11 @@ The background update never writes to the iPod.
 ### Find Music (songs and albums)
 
 Not everything is in a playlist: click **Find Music** (under LIBRARY), search for a song, album
-or artist, and **Get** a song or **Get Album**. Results come from Deezer's catalogue (one for the
-whole world) and Apple's (for your own country, so local releases show up too), merged without
-duplicates, with accurate song info and 1000 px covers. The audio is found on YouTube Music and
-downloaded like playlist songs. Gotten albums each appear as a collection; single songs go to
+or artist, and **Get** a song or **Get Album**. Results come from Apple's catalogue (your own
+country's, so local releases show up too) with accurate song info and 1000 px covers. Anything
+Apple doesn't have is looked for in MusicBrainz's open catalogue, and the **YouTube** tab below
+searches YouTube Music itself. The audio is found on YouTube Music and downloaded like playlist
+songs. Gotten albums each appear as a collection; single songs go to
 **Songs I Got**. On the iPod they show under Albums, Artists and Songs (they aren't made into
 iPod playlists). Apple's country is your Mac's region unless you set one in Settings
 (`synclassic config store_country PH`). Terminal: `synclassic find albums daft punk discovery`,
@@ -393,7 +400,8 @@ them up to date as you play, and every sync refreshes them.
 **Fix Album Art…** (iPod menu, File menu, or `synclassic ipod art`): finds albums whose cover
 is missing or small enough to look pixelated (under 300 px), on the iPod and among the songs
 on your Mac, and looks for sharp ones: the album's Spotify cover for songs Synclassic
-downloaded, then Deezer, then Apple Music. You see the old and new cover side by side and pick
+downloaded, then Apple Music, then MusicBrainz's Cover Art Archive. You see the old and new cover
+side by side and pick
 which to put on. Synclassic's own copies on your Mac get the new cover too, so later syncs keep
 it. "Also check covers that can't be measured" includes songs whose cover isn't inside the
 file (often ones from iTunes); for those only a 600 px or larger cover is offered. Terminal:
@@ -468,7 +476,7 @@ Mac and on the iPod, including songs Synclassic didn't add. Songs lrclib.net doe
 asked about again after a month. Turn off in Settings (or `synclassic config lyrics off`).
 
 **Genres & years**: Spotify doesn't give songs a genre, so Synclassic fills in each download's
-genre and year from Deezer's catalogue (Apple Music's as a fallback); the iPod's Genres menu
+genre and year from Apple's catalogue, with MusicBrainz's year as a fallback; the iPod's Genres menu
 then works. **Fill In Genres & Years…** (File or iPod menu, or `synclassic info`) does the same
 for songs you already have, on this Mac and on the iPod; nothing already filled in changes.
 

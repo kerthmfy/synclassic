@@ -28,9 +28,9 @@ FullReader = Callable[[SpotifyRef, "int | None", str], "SourcePlaylist | None"]
 
 @dataclass(frozen=True)
 class SourceSpec:
-    kind: str  # "spotify", "liked", "deezer", "youtube", "soundcloud", "m3u", "csv", "folder", or
-    #            "store-album" / "store-songs" (Find Music)
-    ref: str  # Spotify (or Deezer, YouTube, SoundCloud) link, or an absolute file or folder path
+    kind: str  # "spotify", "liked", "youtube", "soundcloud", "m3u", "csv", "folder",
+    #            "store-album" / "store-songs" (Find Music), or "deezer" (a playlist from before its API closed)
+    ref: str  # Spotify (or YouTube, SoundCloud) link, or an absolute file or folder path
     selector: str = ""  # CSV only: which playlist inside the file
 
     def describe(self) -> str:
@@ -45,6 +45,8 @@ class SourceSpec:
             return "Songs you got in Find Music"
         if self.kind == "spotify":
             return self.ref
+        if self.kind == "deezer":  # added before Deezer closed its public API
+            return f"Deezer (no longer read): {self.ref}"
         if self.kind in streaming.KINDS:
             return f"{streaming.NAMES[self.kind]}: {self.ref}"
         if self.kind == "folder":
@@ -70,7 +72,10 @@ def specs_from_input(text: str) -> list[SourceSpec]:
             raise SourceError(str(error)) from error
         if found:
             return [SourceSpec(*found)]
-        raise SourceError(f"Not a playlist, album or song link from Spotify, Deezer, YouTube Music or SoundCloud: {text}")
+        if "deezer.com" in text or "deezer.page.link" in text:
+            raise SourceError("Deezer links aren't read any more (Deezer is closing its public API). Paste the "
+                              "playlist from Spotify, YouTube Music or SoundCloud instead.")
+        raise SourceError(f"Not a playlist, album or song link from Spotify, YouTube Music or SoundCloud: {text}")
     path = pathlib.Path(text).expanduser()
     if path.is_dir():
         return [SourceSpec("folder", str(path.resolve()))]
@@ -116,6 +121,9 @@ def read_source(spec: SourceSpec, client: SpotifyClient | None, full_reader: Ful
                 return store.read_album(spec.ref, load_settings().store_country)
             except store.StoreError as error:
                 raise SourceError(str(error)) from error
+        if spec.kind == "deezer":  # added from a Deezer link before Deezer closed its public API
+            raise SourceError("This playlist came from a Deezer link, which isn't read any more. Remove it and add "
+                              "the same playlist from Spotify, YouTube Music or SoundCloud.")
         if spec.kind in streaming.KINDS:
             try:
                 return streaming.read(spec.kind, spec.ref)

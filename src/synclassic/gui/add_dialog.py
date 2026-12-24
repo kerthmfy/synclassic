@@ -1,4 +1,4 @@
-"""Add playlists: a link (Spotify, Deezer, YouTube Music, SoundCloud), your Spotify account, or a file."""
+"""Add playlists: a link (Spotify, YouTube Music, SoundCloud), your Spotify account, or a file."""
 
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ class AddDialog(QDialog):
         # --- link ---
         link_tab = QWidget()
         link_layout = QVBoxLayout(link_tab)
-        link_layout.addWidget(QLabel("Paste a playlist, album or song link from Spotify, Deezer, YouTube Music or "
+        link_layout.addWidget(QLabel("Paste a playlist, album or song link from Spotify, YouTube Music or "
                                      "SoundCloud:"))
         self.link = QLineEdit()
         self.link.setPlaceholderText("https://open.spotify.com/playlist/…")

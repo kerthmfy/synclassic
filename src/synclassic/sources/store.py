@@ -1,12 +1,11 @@
 """Find Music: search songs and albums, then get them like any playlist song (found on YouTube
 Music, downloaded, tagged).
 
-Two free catalogues, no account needed:
-- Deezer's, searched first: one catalogue for the whole world;
-- Apple's, for anything Deezer lacks, in your own country's store (your Mac's region, unless
-  Settings says otherwise).
-Results are merged without duplicates. Both give accurate song info (track numbers, release
-dates, genres) and 1000 px covers.
+Free catalogues, no account needed:
+- Apple's (iTunes Search), searched first, in your own country's store (your Mac's region, unless
+  Settings says otherwise). It gives accurate song info (track numbers, release dates, genres)
+  and 1000 px covers.
+- MusicBrainz's, for anything Apple's doesn't have, with covers from the Cover Art Archive.
 
 Gotten albums become a collection each; single songs go to "Songs I Got". On the iPod they show
 under Albums, Artists and Songs; they aren't made into iPod playlists.
@@ -18,16 +17,16 @@ recording you pick, which is how songs the catalogues lack get in.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import requests
 
 from synclassic.models import SourcePlaylist, Track
+from synclassic.sources import musicbrainz
 from synclassic.textnorm import core_title, normalize, split_artists
 
 SEARCH_URL = "https://itunes.apple.com/search"
 LOOKUP_URL = "https://itunes.apple.com/lookup"
-DEEZER = "https://api.deezer.com"
 ALBUM_KIND, SONGS_KIND = "store-album", "store-songs"
 COLLECTION_KINDS = (ALBUM_KIND, SONGS_KIND)  # library "playlists" that aren't iPod playlists
 SONGS_NAME = "Songs I Got"
@@ -40,7 +39,7 @@ class StoreError(RuntimeError):
 
 @dataclass
 class StoreSong:
-    id: str  # "dz:123" (Deezer) or "it:456" (Apple)
+    id: str  # "it:456" (Apple), "mb:…" (MusicBrainz) or "yt:…" (a YouTube search result)
     title: str
     artist: str
     album: str
@@ -95,10 +94,13 @@ def country(setting: str | None) -> str:
 
 
 def artwork(url: str | None, size: int = 1000) -> str:
-    """A cover link at another size (Apple's and Deezer's links both say their size)."""
+    """A cover link at another size (Apple's, MusicBrainz's and Deezer's old links say their size)."""
     url = url or ""
     url = re.sub(r"/\d+x\d+bb(-\d+)?\.", f"/{size}x{size}bb.", url)  # Apple
-    return re.sub(r"/\d+x\d+-000000-80-0-0\.jpg$", f"/{size}x{size}-000000-80-0-0.jpg", url)  # Deezer
+    if "coverartarchive.org" in url:  # MusicBrainz: 250, 500 or 1200 px only
+        wanted = 1200 if size >= 800 else 500 if size >= 400 else 250
+        return re.sub(r"/front(-\d+)?$", f"/front-{wanted}", url)
+    return re.sub(r"/\d+x\d+-000000-80-0-0\.jpg$", f"/{size}x{size}-000000-80-0-0.jpg", url)  # old Deezer covers
 
 
 def _get(url: str, params: dict, session=None):
@@ -167,55 +169,84 @@ def apple_album(album_id: str, where: str, session=None) -> tuple[StoreAlbum, li
     return albums[0], songs
 
 
-# --- Deezer ---------------------------------------------------------------------------------------
+# --- MusicBrainz (when Apple's catalogue has nothing) ---------------------------------------------
 
 
-def _deezer_song(item: dict, album: dict | None = None) -> StoreSong:
-    album = album or item.get("album") or {}
+def _mb_song(item: dict) -> StoreSong:
+    release = next((r for r in item.get("releases") or [] if r.get("title")), {})
+    artist = musicbrainz.artists(item)
     return StoreSong(
-        id=f"dz:{item.get('id') or 0}", title=item.get("title", ""), artist=(item.get("artist") or {}).get("name", ""),
-        album=album.get("title", ""), album_artist=((album.get("artist") or {}).get("name")
-                                                    or (item.get("artist") or {}).get("name", "")),
-        album_id=f"dz:{album.get('id') or 0}", track_number=int(item.get("track_position") or 0),
-        disc_number=int(item.get("disk_number") or 0), duration_ms=int(item.get("duration") or 0) * 1000,
-        release_date=item.get("release_date") or album.get("release_date") or "",
-        genre=next((g.get("name", "") for g in (album.get("genres") or {}).get("data", [])), ""),
-        artwork=album.get("cover_xl") or album.get("cover_big") or "",
-        explicit=bool(item.get("explicit_lyrics")),
+        id=f"mb:{item.get('id') or ''}", title=item.get("title", ""), artist=artist,
+        album=release.get("title", ""), album_artist=artist,
+        album_id=f"mb:{release['id']}" if release.get("id") else "", track_number=0, disc_number=0,
+        duration_ms=int(item.get("length") or 0), release_date=(release.get("date") or "")[:10], genre="",
+        artwork=musicbrainz.cover_url(release["id"], 500) if release.get("id") else "", explicit=False,
     )
 
 
-def _deezer_album(item: dict) -> StoreAlbum:
+def _mb_album(item: dict) -> StoreAlbum:
     return StoreAlbum(
-        id=f"dz:{item.get('id') or 0}", title=item.get("title", ""), artist=(item.get("artist") or {}).get("name", ""),
-        year=(item.get("release_date") or "")[:4],
-        genre=next((g.get("name", "") for g in (item.get("genres") or {}).get("data", [])), ""),
-        track_count=int(item.get("nb_tracks") or 0), artwork=item.get("cover_xl") or item.get("cover_big") or "",
-        explicit=bool(item.get("explicit_lyrics")),
+        id=f"mb:{item.get('id') or ''}", title=item.get("title", ""), artist=musicbrainz.artists(item),
+        year=(item.get("date") or "")[:4], genre="", track_count=int(item.get("track-count") or 0),
+        artwork=musicbrainz.cover_url(str(item.get("id") or ""), 500), explicit=False,
     )
 
 
-def deezer_songs(term: str, session=None, limit: int = 50) -> list[StoreSong]:
-    body = _get(f"{DEEZER}/search/track", {"q": term, "limit": limit}, session)
-    return [_deezer_song(item) for item in body.get("data", []) if item.get("type", "track") == "track"]
+def musicbrainz_songs(term: str, session=None, limit: int = 25) -> list[StoreSong]:
+    try:
+        recordings = musicbrainz.search_recordings(term, session, limit)
+    except musicbrainz.MusicBrainzError as error:
+        raise StoreError(str(error)) from error
+    return [_mb_song(item) for item in recordings if item.get("id") and item.get("title")]
 
 
-def deezer_albums(term: str, session=None, limit: int = 50) -> list[StoreAlbum]:
-    body = _get(f"{DEEZER}/search/album", {"q": term, "limit": limit}, session)
-    return [_deezer_album(item) for item in body.get("data", [])]
+def musicbrainz_song(mbid: str, session=None) -> StoreSong | None:
+    try:
+        item = musicbrainz.recording(mbid, session)
+    except musicbrainz.MusicBrainzError as error:
+        raise StoreError(str(error)) from error
+    return _mb_song(item) if item.get("id") and item.get("title") else None
 
 
-def deezer_album(album_id: str, session=None) -> tuple[StoreAlbum, list[StoreSong]]:
-    number = album_id.split(":")[-1]
-    info = _get(f"{DEEZER}/album/{number}", {}, session)
-    tracks = _get(f"{DEEZER}/album/{number}/tracks", {"limit": 500}, session).get("data", [])
-    album = _deezer_album(info)
-    songs = [_deezer_song(t, info) for t in tracks]
-    for position, song in enumerate(songs, start=1):
-        song.track_number = song.track_number or position
-        song.disc_number = song.disc_number or 1
-        song.release_date = song.release_date or info.get("release_date", "")
-    songs.sort(key=lambda s: (s.disc_number, s.track_number))
+def musicbrainz_albums(term: str, session=None, limit: int = 25) -> list[StoreAlbum]:
+    try:
+        releases = musicbrainz.search_releases(term, session, limit)
+    except musicbrainz.MusicBrainzError as error:
+        raise StoreError(str(error)) from error
+    found = []
+    for item in releases:
+        kind = ((item.get("release-group") or {}).get("primary-type") or "").lower()
+        if item.get("id") and item.get("title") and kind in ("", "album", "ep"):  # albums and EPs, not singles
+            found.append(_mb_album(item))
+    return found
+
+
+def musicbrainz_album(mbid: str, session=None) -> tuple[StoreAlbum, list[StoreSong]]:
+    try:
+        body = musicbrainz.release(mbid, session)
+    except musicbrainz.MusicBrainzError as error:
+        raise StoreError(str(error)) from error
+    artist = musicbrainz.artists(body)
+    album = StoreAlbum(id=f"mb:{mbid}", title=body.get("title", ""), artist=artist,
+                       year=(body.get("date") or "")[:4], genre="", track_count=0,
+                       artwork=musicbrainz.cover_url(mbid, 500), explicit=False)
+    songs: list[StoreSong] = []
+    for medium in body.get("media") or []:
+        disc = int(medium.get("position") or 1)
+        for position, entry in enumerate(medium.get("tracks") or [], start=1):
+            recording = entry.get("recording") or {}
+            title = recording.get("title") or entry.get("title") or ""
+            if not title or not recording.get("id"):
+                continue
+            number = str(entry.get("number") or "").strip()
+            songs.append(StoreSong(
+                id=f"mb:{recording['id']}", title=title, artist=musicbrainz.artists(recording) or artist,
+                album=album.title, album_artist=artist, album_id=album.id,
+                track_number=int(number) if number.isdigit() else position, disc_number=disc,
+                duration_ms=int(recording.get("length") or entry.get("length") or 0),
+                release_date=(body.get("date") or "")[:10], genre="", artwork=album.artwork, explicit=False,
+            ))
+    album.track_count = len(songs)
     return album, songs
 
 
@@ -237,13 +268,16 @@ def _album_key(album: StoreAlbum) -> tuple[str, str]:
 
 
 def search_songs(term: str, where: str | None = None, session=None, limit: int = 50) -> list[StoreSong]:
-    """Songs from Deezer (worldwide), then Apple's (your country) for anything else."""
+    """Songs from Apple's catalogue (your country), or MusicBrainz's if Apple has none."""
     found, errors = [], []
-    for search in (lambda: deezer_songs(term, session, limit), lambda: apple_songs(term, country(where), session, limit)):
+    for search in (lambda: apple_songs(term, country(where), session, limit),
+                   lambda: musicbrainz_songs(term, session, min(limit, 25))):
         try:
             found = _merge(found, search(), _song_key)
         except StoreError as error:
             errors.append(error)
+        if found:
+            break
     if not found and errors:
         raise errors[0]
     return found
@@ -277,12 +311,16 @@ def search_youtube(term: str, search=None) -> list[StoreSong]:
 
 
 def search_albums(term: str, where: str | None = None, session=None, limit: int = 50) -> list[StoreAlbum]:
+    """Albums from Apple's catalogue (your country), or MusicBrainz's if Apple has none."""
     found, errors = [], []
-    for search in (lambda: deezer_albums(term, session, limit), lambda: apple_albums(term, country(where), session, limit)):
+    for search in (lambda: apple_albums(term, country(where), session, limit),
+                   lambda: musicbrainz_albums(term, session, min(limit, 25))):
         try:
             found = _merge(found, search(), _album_key)
         except StoreError as error:
             errors.append(error)
+        if found:
+            break
     if not found and errors:
         raise errors[0]
     return found
@@ -290,22 +328,9 @@ def search_albums(term: str, where: str | None = None, session=None, limit: int 
 
 def album_tracks(album_id, where: str | None = None, session=None) -> tuple[StoreAlbum, list[StoreSong]]:
     album_id = str(album_id)
-    if album_id.startswith("dz:"):
-        return deezer_album(album_id, session)
+    if album_id.startswith("mb:"):
+        return musicbrainz_album(album_id[3:], session)
     return apple_album(album_id if album_id.startswith("it:") else f"it:{album_id}", country(where), session)
-
-
-def song_details(song: StoreSong, session=None) -> StoreSong:
-    """A searched Deezer song's track number, disc, release date and genre (search leaves them out)."""
-    if not song.id.startswith("dz:") or (song.track_number and song.genre):
-        return song
-    try:
-        track = _get(f"{DEEZER}/track/{song.id[3:]}", {}, session)
-        album = _get(f"{DEEZER}/album/{song.album_id[3:]}", {}, session) if song.album_id != "dz:0" else {}
-    except StoreError:
-        return song
-    detailed = _deezer_song(track, album or track.get("album") or {})
-    return replace(detailed, artwork=detailed.artwork or song.artwork)
 
 
 def to_track(song: StoreSong) -> Track:
@@ -319,15 +344,18 @@ def to_track(song: StoreSong) -> Track:
 
 
 def read_album(ref: str, where: str | None = None, session=None) -> SourcePlaylist:
-    """A gotten album's songs (ref: "deezer:album:<id>" or "itunes:album:<id>")."""
+    """A gotten album's songs (ref: "itunes:album:<id>" or "musicbrainz:album:<id>")."""
     source, _, number = ref.split(":", 2)
-    album, songs = album_tracks(f"{'dz' if source == 'deezer' else 'it'}:{number}", where, session)
+    if source == "deezer":  # Gotten before Deezer closed its public API
+        raise StoreError("Deezer's public API is closing, so this album can't be read any more. Remove it from "
+                         "Synclassic and Get it again from Find Music (Apple Music, MusicBrainz or YouTube has it).")
+    album, songs = album_tracks(f"{'mb' if source == 'musicbrainz' else 'it'}:{number}", where, session)
     return SourcePlaylist(album.name, [to_track(s) for s in songs], cover_url=album.artwork)
 
 
 def album_ref(album: StoreAlbum) -> str:
     source, number = album.id.split(":", 1)
-    return f"{'deezer' if source == 'dz' else 'itunes'}:album:{number}"
+    return f"{'musicbrainz' if source == 'mb' else 'itunes'}:album:{number}"
 
 
 # --- getting them -------------------------------------------------------------------------------------

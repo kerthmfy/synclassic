@@ -60,7 +60,7 @@ class Settings:
     sound_check: bool = True
     # Put lyrics (from LRCLIB) inside downloaded songs; the iPod shows them.
     lyrics: bool = True
-    # Fill in genre and year (from Deezer / Apple Music) when Spotify doesn't give them.
+    # Fill in genre and year (from Apple Music, or MusicBrainz's year) when Spotify doesn't give them.
     song_info: bool = True
     # Don't download songs that are already on the connected iPod (they're synced from there).
     skip_on_ipod: bool = False
@@ -72,7 +72,7 @@ class Settings:
     menu_bar_player: bool = True
     # Also get each song's official music video, converted for the iPod (Videos > Music Videos).
     music_videos: bool = False
-    # Find Music searches Deezer (worldwide) and Apple's catalogue for this country
+    # Find Music searches Apple's catalogue for this country (MusicBrainz and YouTube for what it lacks)
     # (two letters, e.g. PH, GB, JP); empty = this Mac's region.
     store_country: str = ""
     # A chime when a sync finishes.
@@ -124,7 +124,7 @@ SETTING_HELP = {
     "visualizer": "milkdrop (Winamp's MilkDrop presets) or bars",
     "sound_check": "on/off: measure loudness so the iPod's Sound Check evens out volume",
     "lyrics": "on/off: put lyrics (from lrclib.net) inside downloaded songs",
-    "song_info": "on/off: fill in genre and year from Deezer / Apple Music",
+    "song_info": "on/off: fill in genre and year from Apple Music / MusicBrainz",
     "skip_on_ipod": "on/off: don't download songs already on the connected iPod",
     "sync_on_connect": "on/off: Update & Sync by itself when the iPod is plugged in (app open)",
     "music_videos": "on/off: also get official music videos, converted for the iPod",

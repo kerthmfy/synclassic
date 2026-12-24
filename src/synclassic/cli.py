@@ -165,7 +165,7 @@ def cmd_add(args) -> int:
             if (item["owner_id"] == my_id or item["collaborative"]) and item["url"]:
                 inputs.append(item["url"])
     if not inputs:
-        say("Give a Spotify, Deezer, YouTube Music or SoundCloud link, 'liked', an .m3u8 file or a .csv file. Example:")
+        say("Give a Spotify, YouTube Music or SoundCloud link, 'liked', an .m3u8 file or a .csv file. Example:")
         say("  synclassic add https://open.spotify.com/playlist/...")
         return 1
     playlists = add_sources(library, inputs, args.name)
@@ -757,7 +757,7 @@ def cmd_find(args) -> int:
         if args.kind == "albums":
             for album in store.search_albums(term, country, limit=25):
                 say(f"  {album.id:>14}  {album.title} — {album.artist}" + (f" ({album.year})" if album.year else ""))
-            say("Get one: synclassic get album <id>   (e.g. dz:302127)")
+            say("Get one: synclassic get album <id>   (e.g. it:1440833098)")
         else:
             for song in store.search_songs(term, country, limit=25):
                 say(f"  {song.id:>14}  {song.artist} - {song.title}  [{song.album}]")
@@ -811,9 +811,10 @@ def cmd_genius(args) -> int:
 
 def _store_song(store, song_id: str, country: str):
     if song_id.startswith("dz:"):
-        found = store._get(f"{store.DEEZER}/track/{song_id[3:]}", {})
-        album = store._get(f"{store.DEEZER}/album/{(found.get('album') or {}).get('id')}", {}) if found.get("album") else {}
-        return store._deezer_song(found, album) if found.get("id") else None
+        raise store.StoreError("Deezer links aren't read any more (its public API is closing): find the song again "
+                               "with 'synclassic find songs' (it:… or mb:…).")
+    if song_id.startswith("mb:"):
+        return store.musicbrainz_song(song_id[3:])
     number = song_id.split(":")[-1]
     body = store._get(store.LOOKUP_URL, {"id": number, "country": store.country(country)})
     songs = [store._apple_song(r) for r in body.get("results", []) if r.get("wrapperType") == "track"]
@@ -1052,9 +1053,9 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("spotify-playlists", help="list the playlists in your Spotify account")
     p.set_defaults(func=cmd_spotify_playlists)
 
-    p = sub.add_parser("add", help="add playlists: Spotify, Deezer, YouTube Music or SoundCloud links, 'liked', "
+    p = sub.add_parser("add", help="add playlists: Spotify, YouTube Music or SoundCloud links, 'liked', "
                                    ".m3u8 or .csv files")
-    p.add_argument("sources", nargs="*", help="playlist/album/song link (Spotify, Deezer, YouTube Music, "
+    p.add_argument("sources", nargs="*", help="playlist/album/song link (Spotify, YouTube Music, "
                                               "SoundCloud), 'liked', or a file path")
     p.add_argument("--name", help="give the playlist your own name")
     p.add_argument("--all-mine", action="store_true", help="add Liked Songs and every playlist you own")
@@ -1157,7 +1158,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = sub.add_parser("get", help="get a song or album found with 'find': get song|album NUMBER")
     p.add_argument("kind", choices=["song", "album"])
-    p.add_argument("id", help="as 'find' shows it, e.g. dz:3135556")
+    p.add_argument("id", help="as 'find' shows it, e.g. it:1440833098 or mb:…")
     p.set_defaults(func=cmd_get)
 
     p = sub.add_parser("genius", help='make a Genius playlist from a song: genius "Artist - Song"')

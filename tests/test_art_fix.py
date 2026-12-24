@@ -34,23 +34,26 @@ def photo(size: int, seed: int = 1) -> bytes:
     return out.getvalue()
 
 
+MB_COVER = "https://coverartarchive.org/release/mb-album-2/front-1200"
+
+
 class Web:
-    """Deezer, Apple and the image servers, simulated."""
+    """Apple, MusicBrainz and the image servers, simulated."""
 
     def __init__(self):
-        self.images = {SPOTIFY_BIG: photo(640, 2), "https://cdn.deezer/album2.jpg": photo(1000, 3),
+        self.images = {SPOTIFY_BIG: photo(640, 2), MB_COVER: photo(1200, 3),
                        "https://apple/1000x1000bb.jpg": photo(1000, 4)}
         self.asked = []
 
     def get(self, url, params):
         self.asked.append((url, params))
-        if url == art_fix.DEEZER_ALBUMS and "Album 2" in params["q"]:
-            return SimpleNamespace(status_code=200, json=lambda: {"data": [
-                {"title": "Album 2 (Deluxe Edition)", "artist": {"name": "Painter"}, "cover_xl": "https://cdn.deezer/album2.jpg"}]})
+        if url == art_fix.MB_RELEASES and "Album 2" in params["query"]:
+            return SimpleNamespace(status_code=200, json=lambda: {"releases": [
+                {"id": "mb-album-2", "title": "Album 2 (Deluxe Edition)", "artist-credit": [{"name": "Painter"}]}]})
         if url == art_fix.ITUNES_SEARCH and "Album 3" in params["term"]:
             return SimpleNamespace(status_code=200, json=lambda: {"results": [
                 {"collectionName": "Album 3", "artistName": "Painter", "artworkUrl100": "https://apple/100x100bb.jpg"}]})
-        return SimpleNamespace(status_code=200, json=lambda: {"data": [], "results": []})
+        return SimpleNamespace(status_code=200, json=lambda: {"results": [], "releases": []})
 
     def fetch(self, url):
         return self.images.get(url)
@@ -102,7 +105,7 @@ def test_covers_are_found_and_put_on(tmp_path, ipod):
     web = Web()
     art_fix.find_covers(albums, art_fix.CoverFinder(web.get, web.fetch, sleep=lambda s: None))
     found = {a.title: (a.source, a.new_size) for a in albums}
-    assert found == {"Album 1": ("Spotify", (640, 640)), "Album 2": ("Deezer", (1000, 1000)),
+    assert found == {"Album 1": ("Spotify", (640, 640)), "Album 2": ("MusicBrainz", (1200, 1200)),
                      "Album 3": ("Apple Music", (1000, 1000))}
 
     db = itunesdb.parse(ipod.database_path.read_bytes())
@@ -118,7 +121,7 @@ def test_covers_are_found_and_put_on(tmp_path, ipod):
     assert check(ipod).safe_to_manage
     # The Mac's copy has the sharp cover too, so later syncs keep it.
     item = next(i for i in library.tracks_in_playlists() if i.track.title == "Song 2")
-    assert image_size(artwork.embedded_cover(__import__("pathlib").Path(item.file_path))) == (1000, 1000)
+    assert image_size(artwork.embedded_cover(__import__("pathlib").Path(item.file_path))) == (1200, 1200)
     # Nothing left to fix for those albums.
     assert not [a for a in art_fix.scan(ipod, library) if a.title.startswith("Album ")]
 
@@ -126,11 +129,11 @@ def test_covers_are_found_and_put_on(tmp_path, ipod):
 def test_only_clearly_better_covers_are_offered(tmp_path, ipod):
     album = art_fix.AlbumArt("Painter", "Album 2", songs=[(1, 1, "Song 2")], reason="low", current_px=64)
     web = Web()
-    web.images["https://cdn.deezer/album2.jpg"] = photo(250)  # bigger, but still not sharp
+    web.images[MB_COVER] = photo(250)  # bigger, but still not sharp
     art_fix.CoverFinder(web.get, web.fetch, sleep=lambda s: None).find(album)
     assert album.new_cover is None and album.found == "No better cover found"
     unknown = art_fix.AlbumArt("Painter", "Album 2", songs=[(1, 1, "Song 2")], reason="unknown")
-    web.images["https://cdn.deezer/album2.jpg"] = photo(500)  # fine, but not clearly better than "unknown"
+    web.images[MB_COVER] = photo(500)  # fine, but not clearly better than "unknown"
     art_fix.CoverFinder(web.get, web.fetch, sleep=lambda s: None).find(unknown)
     assert unknown.new_cover is None
 

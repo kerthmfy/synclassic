@@ -1,8 +1,8 @@
-"""Genre and year for songs, from Deezer's catalogue (with Apple's as a fallback).
+"""Genre and year for songs, from Apple's catalogue (with MusicBrainz's year as a fallback).
 
 Spotify doesn't give songs a genre, and its release year isn't always passed on, so the iPod's
-Genres menu would otherwise be empty. Both services are free and need no account. Each album
-is looked up once per run; songs nothing is found for are remembered for a month.
+Genres menu would otherwise be empty. Both services are free and need no account. Songs nothing
+is found for are remembered for a month.
 """
 
 from __future__ import annotations
@@ -14,11 +14,11 @@ from dataclasses import dataclass
 
 import requests
 
+from synclassic.sources import musicbrainz
 from synclassic.textnorm import core_title, normalize, split_artists
 
-DEEZER_SEARCH = "https://api.deezer.com/search/track"
-DEEZER_ALBUM = "https://api.deezer.com/album/"
 ITUNES_SEARCH = "https://itunes.apple.com/search"
+MB_SEARCH = f"{musicbrainz.BASE}/recording"
 RETRY_AFTER_DAYS = 30
 
 SCHEMA = """
@@ -56,9 +56,9 @@ def _year(text: str | None) -> int:
 
 class InfoFinder:
     def __init__(self, get=None, sleep: Callable[[float], None] = time.sleep):
-        self.get = get or (lambda url, params: requests.get(url, params=params, timeout=20))
+        self.get = get or (lambda url, params: requests.get(
+            url, params=params, timeout=20, headers={"User-Agent": musicbrainz.USER_AGENT}))
         self.sleep = sleep
-        self.albums: dict[int, Info] = {}  # Deezer album id -> its genre and year
         self.apple_ok = True
 
     def _json(self, url: str, params: dict | None = None):
@@ -75,28 +75,21 @@ class InfoFinder:
 
     def find(self, artist: str, title: str, duration_s: int = 0) -> Info | None:
         """Genre and year for a song, or None. Network errors raise."""
-        return self._deezer(artist, title, duration_s) or self._apple(artist, title, duration_s)
+        return self._apple(artist, title, duration_s) or self._musicbrainz(artist, title, duration_s)
 
-    def _deezer(self, artist: str, title: str, duration_s: int) -> Info | None:
+    def _musicbrainz(self, artist: str, title: str, duration_s: int) -> Info | None:
+        """The year only: MusicBrainz often has a release date for what Apple's store doesn't carry."""
         main = (split_artists(artist) or [artist])[0]
-        data = self._json(DEEZER_SEARCH, {"q": f'artist:"{main}" track:"{title}"', "limit": 10}) or {}
-        self.sleep(0.12)  # Deezer allows 50 requests every 5 seconds
-        for item in data.get("data", []):
-            if not (_same_title(title, item.get("title", "")) and _same_artist(artist, (item.get("artist") or {}).get("name", ""))):
+        data = self._json(MB_SEARCH, {"query": f'artist:"{main}" recording:"{title}"', "fmt": "json", "limit": 10}) or {}
+        self.sleep(musicbrainz.PAUSE)
+        for item in data.get("recordings", []):
+            if not (_same_title(title, item.get("title", "")) and _same_artist(artist, musicbrainz.artists(item))):
                 continue
-            if duration_s and item.get("duration") and abs(item["duration"] - duration_s) > 5:
+            if duration_s and item.get("length") and abs(item["length"] / 1000 - duration_s) > 5:
                 continue
-            album_id = (item.get("album") or {}).get("id")
-            if not album_id:
-                continue
-            if album_id not in self.albums:
-                album = self._json(f"{DEEZER_ALBUM}{album_id}") or {}
-                self.sleep(0.12)
-                genres = [g.get("name", "") for g in (album.get("genres") or {}).get("data", [])]
-                self.albums[album_id] = Info(next((g for g in genres if g), ""), _year(album.get("release_date")), "Deezer")
-            info = self.albums[album_id]
-            if info.genre or info.year:
-                return info
+            year = _year(next((r.get("date") for r in item.get("releases") or [] if r.get("date")), ""))
+            if year:
+                return Info("", year, "MusicBrainz")
         return None
 
     def _apple(self, artist: str, title: str, duration_s: int) -> Info | None:

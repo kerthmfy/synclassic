@@ -1,11 +1,8 @@
-"""Playlists from Deezer, YouTube Music (and YouTube) and SoundCloud.
+"""Playlists from YouTube Music (and YouTube) and SoundCloud.
 
-Only services that can be read without scraping a web page are here, so they keep working when
-a site changes its look:
-
-- Deezer: its official public API (api.deezer.com). Public playlists and albums, no login.
-- YouTube Music / YouTube and SoundCloud: read with yt-dlp, which Synclassic already uses to
-  download songs and which is kept up to date for these sites.
+Both are read with yt-dlp, which Synclassic already uses to download songs and which is kept up
+to date for these sites. (Deezer links used to be read from its public API; Deezer is closing
+that API, so playlists added from a Deezer link are no longer updated.)
 
 Each song is then found and downloaded like a Spotify song (matched on YouTube Music by artist,
 title and length). Tidal and Apple Music aren't here: see GUIDE.md ("Other music services").
@@ -22,12 +19,10 @@ import requests
 from synclassic.models import SourcePlaylist, Track
 from synclassic.textnorm import normalize, split_artists
 
-KINDS = ("deezer", "youtube", "soundcloud")
-NAMES = {"deezer": "Deezer", "youtube": "YouTube Music", "soundcloud": "SoundCloud"}
+KINDS = ("youtube", "soundcloud")
+NAMES = {"youtube": "YouTube Music", "soundcloud": "SoundCloud"}
 USER_AGENT = "Synclassic (playlist reader)"
-DEEZER_API = "https://api.deezer.com"
-_DEEZER = re.compile(r"deezer\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?(playlist|album|track)/(\d+)", re.IGNORECASE)
-_SHORT = ("link.deezer.com", "deezer.page.link", "on.soundcloud.com")
+_SHORT = ("on.soundcloud.com",)
 _YOUTUBE_HOSTS = {"youtube.com", "www.youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"}
 # Words in brackets on YouTube titles that aren't part of the song's name.
 _NOISE = re.compile(r"\s*[(\[][^)\]]*\b(official|video|audio|lyrics?|visuali[sz]er|hd|hq|4k|mv|m/v)\b[^)\]]*[)\]]",
@@ -39,7 +34,7 @@ class StreamingError(RuntimeError):
 
 
 def parse_link(text: str, resolve: Callable[[str], str] | None = None) -> tuple[str, str] | None:
-    """(kind, link) for a Deezer, YouTube or SoundCloud playlist, album or song link; None otherwise.
+    """(kind, link) for a YouTube or SoundCloud playlist, album or song link; None otherwise.
     Short share links are followed to the real one (`resolve`)."""
     text = text.strip()
     if not text.startswith(("http://", "https://")):
@@ -54,9 +49,6 @@ def parse_link(text: str, resolve: Callable[[str], str] | None = None) -> tuple[
         if urllib.parse.urlsplit(text).netloc.lower() in _SHORT:
             return None
         return parse_link(text, resolve)
-    found = _DEEZER.search(text) if host.endswith("deezer.com") else None
-    if found:
-        return "deezer", f"https://www.deezer.com/{found.group(1).lower()}/{found.group(2)}"
     if host in _YOUTUBE_HOSTS:
         query = urllib.parse.parse_qs(url.query)
         music = host == "music.youtube.com"
@@ -80,75 +72,10 @@ def _follow(url: str) -> str:
     return requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=20, allow_redirects=True).url
 
 
-def read(kind: str, link: str, get_json=None, extract=None) -> SourcePlaylist:
-    if kind == "deezer":
-        return read_deezer(link, get_json or _get_json)
+def read(kind: str, link: str, extract=None) -> SourcePlaylist:
     if kind in ("youtube", "soundcloud"):
         return read_with_ytdlp(kind, link, extract or _extract)
     raise StreamingError(f"Unknown service {kind}")
-
-
-# --- Deezer ------------------------------------------------------------------------------------
-
-def _get_json(url: str) -> dict:
-    try:
-        response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=30)
-        response.raise_for_status()
-        data = response.json()
-    except (requests.RequestException, ValueError) as error:
-        raise StreamingError(f"Couldn't reach Deezer: {error}") from error
-    if isinstance(data, dict) and data.get("error"):
-        message = data["error"].get("message", "")
-        if data["error"].get("code") == 800:  # "no data"
-            raise StreamingError("Deezer says that playlist or album doesn't exist, or it's private.")
-        raise StreamingError(f"Deezer: {message or data['error']}")
-    return data
-
-
-def _deezer_track(item: dict, album: dict | None = None) -> Track:
-    album = item.get("album") or album or {}
-    artist = (item.get("artist") or {}).get("name", "")
-    contributors = [c.get("name", "") for c in item.get("contributors") or [] if c.get("name")]
-    track = Track(
-        title=item.get("title") or item.get("title_short") or "",
-        artists=contributors or split_artists(artist) or ([artist] if artist else []),
-        album=album.get("title", ""),
-        duration_ms=int(item["duration"]) * 1000 if item.get("duration") else None,
-        isrc=item.get("isrc") or None,
-        track_number=item.get("track_position"),
-        disc_number=item.get("disk_number"),
-        explicit=item.get("explicit_lyrics"),
-        cover_url=album.get("cover_xl") or album.get("cover_big"),
-    )
-    track.release_date = item.get("release_date") or album.get("release_date") or ""
-    return track
-
-
-def read_deezer(link: str, get_json) -> SourcePlaylist:
-    kind, number = _DEEZER.search(link).groups()  # type: ignore[union-attr]
-    data = get_json(f"{DEEZER_API}/{kind}/{number}")
-    if kind == "track":
-        track = _deezer_track(data)
-        return SourcePlaylist(name=track.display(), tracks=[track], cover_url=track.cover_url)
-    items = list((data.get("tracks") or {}).get("data") or [])
-    following = (data.get("tracks") or {}).get("next")
-    while following:  # long playlists come in pages
-        page = get_json(following)
-        items += page.get("data") or []
-        following = page.get("next")
-    album = data if kind == "album" else None
-    tracks = [_deezer_track(item, album) for item in items if item.get("title")]
-    if album is not None:
-        artist = (data.get("artist") or {}).get("name", "")
-        for track in tracks:
-            track.album_artist = artist
-    cover = data.get("picture_xl") or data.get("cover_xl")
-    total = data.get("nb_tracks")
-    playlist = SourcePlaylist(name=data.get("title") or "Deezer playlist", tracks=tracks, cover_url=cover)
-    if total and total > len(tracks):
-        playlist.truncated = True
-        playlist.note = f"Deezer gave {len(tracks)} of the {total} songs (the rest aren't available)."
-    return playlist
 
 
 # --- YouTube Music / YouTube and SoundCloud (yt-dlp) -------------------------------------------

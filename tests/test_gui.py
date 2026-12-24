@@ -608,11 +608,9 @@ def test_find_music_from_the_window(app, monkeypatch):
 
     web = Catalogue()
     real_songs, real_albums, real_tracks = store.search_songs, store.search_albums, store.album_tracks
-    real_details = store.song_details
     monkeypatch.setattr(store, "search_songs", lambda term, country=None: real_songs(term, "US", web))
     monkeypatch.setattr(store, "search_albums", lambda term, country=None: real_albums(term, "US", web))
     monkeypatch.setattr(store, "album_tracks", lambda album_id, country=None: real_tracks(album_id, "US", web))
-    monkeypatch.setattr(store, "song_details", lambda song, session=None: real_details(song, web))
 
     def covers(urls, size):
         image = QImage(size, size, QImage.Format.Format_RGB32)
@@ -635,7 +633,7 @@ def test_find_music_from_the_window(app, monkeypatch):
     assert wait_until(app, lambda: bool(started))
     assert window.library.playlists()[0].name == store.SONGS_NAME
     item = window.library.tracks_in_playlists()[0]
-    assert (item.track.track_number, item.track.genre) == (1, "Electro")  # details looked up before adding
+    assert (item.track.track_number, item.track.genre) == (1, "Electronic")  # from Apple's catalogue
 
     page.set_kind("albums")
     assert wait_until(app, lambda: page.album_grid.count() == 2)

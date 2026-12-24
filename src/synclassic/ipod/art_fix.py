@@ -7,7 +7,8 @@
    - "unknown" (only when checking every album): there's no cover inside the files to measure
      (often songs from iTunes); a sharp cover is looked for and you compare before replacing.
 2. find_covers(): look for a sharp cover, in order: the album's Spotify cover (songs Synclassic
-   downloaded), Deezer's catalogue, then Apple's. Only a cover that is clearly better is offered.
+   downloaded), Apple's catalogue, then MusicBrainz's (Cover Art Archive). Only a cover that is
+   clearly better is offered.
 3. apply(): put the chosen covers on the iPod (and into the song files on this Mac, so later
    syncs keep them). Like every change, the iPod is checked and backed up first.
 """
@@ -24,12 +25,12 @@ import requests
 from synclassic.artwork import MIN_GOOD_SIZE, best_cover, download_image, image_size
 from synclassic.ipod import artwork, itunesdb
 from synclassic.ipod.device import IPod
+from synclassic.sources import musicbrainz
 from synclassic.textnorm import core_title, normalize, split_artists
 
 Say = Callable[[str], None]
-DEEZER_ALBUMS = "https://api.deezer.com/search/album"
-DEEZER_TRACKS = "https://api.deezer.com/search/track"
 ITUNES_SEARCH = "https://itunes.apple.com/search"
+MB_RELEASES = f"{musicbrainz.BASE}/release"
 
 
 @dataclass
@@ -200,11 +201,12 @@ def _same_artist(wanted: str, found: str) -> bool:
 
 
 class CoverFinder:
-    """Looks covers up on Deezer and Apple (both free and keyless). Pass `get` to simulate them."""
+    """Looks covers up on Apple and MusicBrainz (both free and keyless). Pass `get` to simulate them."""
 
     def __init__(self, get=None, fetch_image: Callable[[str], bytes | None] = download_image,
                  sleep: Callable[[float], None] = time.sleep):
-        self.get = get or (lambda url, params: requests.get(url, params=params, timeout=20))
+        self.get = get or (lambda url, params: requests.get(
+            url, params=params, timeout=20, headers={"User-Agent": musicbrainz.USER_AGENT}))
         self.fetch_image = fetch_image
         self.sleep = sleep
         self.apple_ok = True
@@ -224,22 +226,16 @@ class CoverFinder:
         except ValueError:
             return {}
 
-    def deezer(self, artist: str, album: str, title: str) -> str | None:
+    def musicbrainz(self, artist: str, album: str, title: str) -> str | None:
+        if not album:
+            return None  # a cover comes from a release; without an album name there's nothing to match
         main = (split_artists(artist) or [artist])[0]
-        if album:
-            data = self._json(DEEZER_ALBUMS, {"q": f'artist:"{main}" album:"{album}"', "limit": 10})
-            self.sleep(0.12)  # Deezer allows 50 requests every 5 seconds
-            for item in data.get("data", []):
-                if _same(album, item.get("title", "")) and _same_artist(artist, (item.get("artist") or {}).get("name", "")):
-                    return item.get("cover_xl") or item.get("cover_big")
-        if title:
-            data = self._json(DEEZER_TRACKS, {"q": f'artist:"{main}" track:"{title}"', "limit": 10})
-            self.sleep(0.12)
-            for item in data.get("data", []):
-                found_album = item.get("album") or {}
-                if (_same(title, item.get("title", "")) and _same_artist(artist, (item.get("artist") or {}).get("name", ""))
-                        and (not album or _same(album, found_album.get("title", "")))):
-                    return found_album.get("cover_xl") or found_album.get("cover_big")
+        data = self._json(MB_RELEASES, {"query": f'artist:"{main}" release:"{album}"', "fmt": "json", "limit": 10})
+        self.sleep(musicbrainz.PAUSE)
+        for item in data.get("releases", []):
+            if (item.get("id") and _same(album, item.get("title", ""))
+                    and _same_artist(artist, musicbrainz.artists(item))):
+                return musicbrainz.cover_url(item["id"])
         return None
 
     def apple(self, artist: str, album: str, title: str) -> str | None:
@@ -266,8 +262,8 @@ class CoverFinder:
         attempts: list[tuple[str, Callable[[], bytes | None]]] = []
         if album.cover_urls:
             attempts.append(("Spotify", lambda: best_cover(album.cover_urls, self.fetch_image)))
-        attempts.append(("Deezer", lambda: self._image(self.deezer(album.artist, album.album, title))))
         attempts.append(("Apple Music", lambda: self._image(self.apple(album.artist, album.album, title))))
+        attempts.append(("MusicBrainz", lambda: self._image(self.musicbrainz(album.artist, album.album, title))))
         for source, attempt in attempts:
             data = attempt()
             size = image_size(data) if data else None

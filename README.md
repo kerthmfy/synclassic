@@ -9,8 +9,8 @@ An all in one music management tool for your iPod!
 Paste a playlist link, plug in your iPod, and the songs end up on it. Covers, lyrics and all.
 No iTunes needed.
 
-It works with Spotify, Deezer, YouTube Music and SoundCloud playlists, and with music files you
-already have.
+It works with Spotify, YouTube Music and SoundCloud playlists, and with music files you already
+have.
 
 ## What you need
 
@@ -94,12 +94,12 @@ Synclassic is for personal use, with music you have the right to listen to. You'
 for following copyright law where you live and the terms of the services you use. Downloading
 from YouTube is against YouTube's Terms of Service.
 
-Spotify, Deezer and the others are only read for their song lists. No audio comes from Spotify or
-Deezer, and Synclassic doesn't get around DRM. Songs are fetched with
+Spotify, YouTube Music and the others are only read for their song lists. No audio comes from
+Spotify, and Synclassic doesn't get around DRM. Songs are fetched with
 [yt-dlp](https://github.com/yt-dlp/yt-dlp), a separate open-source project. There's no music in
 this project: the tests use generated tones and the screenshots use demo data.
 
-Synclassic isn't affiliated with Apple, Spotify, Google / YouTube, Deezer or SoundCloud. Their
+Synclassic isn't affiliated with Apple, Spotify, Google / YouTube, MusicBrainz or SoundCloud. Their
 names are trademarks of their owners and are only used to say what Synclassic works with.
 
 Under the GPL-3.0 (see

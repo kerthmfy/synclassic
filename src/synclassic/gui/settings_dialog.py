@@ -121,8 +121,8 @@ class SettingsDialog(QDialog):
         self.store_country.setMaxLength(2)
         self.store_country.setFixedWidth(60)
         self.store_country.setPlaceholderText(default_country())
-        self.store_country.setToolTip("Find Music searches Deezer (worldwide) and Apple's catalogue for this country. "
-                                      "Leave empty to use your Mac's region.")
+        self.store_country.setToolTip("Find Music searches Apple's catalogue for this country, then MusicBrainz and "
+                                      "YouTube for anything it doesn't have. Leave empty to use your Mac's region.")
         form.addRow("Find Music: Apple catalogue country", self.store_country)
 
         self.apple_aac = QCheckBox("No squeaks: re-encode downloaded songs with Apple's AAC encoder for the iPod")
@@ -137,7 +137,7 @@ class SettingsDialog(QDialog):
         self.lyrics = QCheckBox("Lyrics: put each song's lyrics inside it (from lrclib.net); the iPod shows them")
         self.lyrics.setChecked(self.settings.lyrics)
         form.addRow("", self.lyrics)
-        self.song_info = QCheckBox("Fill in genre and year (from Deezer / Apple Music) when Spotify doesn't give them")
+        self.song_info = QCheckBox("Fill in genre and year (from Apple Music / MusicBrainz) when Spotify doesn't give them")
         self.song_info.setChecked(self.settings.song_info)
         form.addRow("", self.song_info)
         self.skip_on_ipod = QCheckBox("Don't download songs that are already on my iPod (they're synced from there)")
