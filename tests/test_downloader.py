@@ -49,3 +49,11 @@ def test_a_failed_download_without_the_sign_in_reads_plainly(tmp_path, monkeypat
     with pytest.raises(downloader.DownloadError, match="isn't available on YouTube"):
         downloader.download("vid", tmp_path / "Song", settings(cookies_from_browser="edge"))
     assert "YouTube sign-in" in downloader._friendly_error('ERROR: could not find edge cookies database in "/x"')
+
+
+def test_helium_is_read_as_chromium_from_its_own_folder():
+    cookies = downloader.cookies_for("helium")
+    assert cookies[0] == "chromium" and cookies[1].endswith("Library/Application Support/net.imput.helium")
+    assert downloader.cookies_for("safari") == ("safari",) and downloader.cookies_for("") is None
+    options = downloader._ydl_options(settings(cookies_from_browser="helium"), pathlib.Path("/tmp"))
+    assert options["cookiesfrombrowser"] == cookies

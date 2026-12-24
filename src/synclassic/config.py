@@ -115,7 +115,7 @@ SETTING_HELP = {
     "music_dir": "Folder where songs and playlists are saved (default ~/Music/Synclassic)",
     "format": "m4a or mp3",
     "mp3_quality": "v0 or 320 (only used when format is mp3)",
-    "cookies_from_browser": "safari, chrome, firefox, brave, edge... or empty to turn off",
+    "cookies_from_browser": "safari, chrome, firefox, brave, edge, chromium, helium... or empty to turn off",
     "spotify_client_id": "Client ID of your Spotify developer app (set by 'synclassic login')",
     "download_pause": "Seconds to wait between downloads",
     "parallel_downloads": "How many songs download at once: 1, 2 or 3",

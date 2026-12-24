@@ -89,8 +89,11 @@ def stream_url(video_id: str, settings: Settings) -> str | None:
     import yt_dlp
 
     options = {"format": "bestaudio/best", "quiet": True, "no_warnings": True, "noplaylist": True}
-    if settings.cookies_from_browser:
-        options["cookiesfrombrowser"] = (settings.cookies_from_browser,)
+    from synclassic.downloader import cookies_for
+
+    cookies = cookies_for(settings.cookies_from_browser)
+    if cookies:
+        options["cookiesfrombrowser"] = cookies
     try:
         with yt_dlp.YoutubeDL(options) as ydl:
             info = ydl.extract_info(f"https://music.youtube.com/watch?v={video_id}", download=False)

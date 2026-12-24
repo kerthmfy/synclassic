@@ -65,9 +65,21 @@ def _ydl_options(settings: Settings, workdir: pathlib.Path) -> dict:
         js_runtimes["node"] = {}
     if js_runtimes:
         options["js_runtimes"] = js_runtimes
-    if settings.cookies_from_browser:
-        options["cookiesfrombrowser"] = (settings.cookies_from_browser,)
+    cookies = cookies_for(settings.cookies_from_browser)
+    if cookies:
+        options["cookiesfrombrowser"] = cookies
     return options
+
+
+def cookies_for(browser: str) -> tuple | None:
+    """yt-dlp's `cookiesfrombrowser` for our setting. Helium is Chromium-based and keeps its
+    profile in a folder of its own, so Chromium's reader is pointed at it."""
+    if not browser:
+        return None
+    if browser == "helium":
+        profile = pathlib.Path.home() / "Library" / "Application Support" / "net.imput.helium"
+        return ("chromium", str(profile))
+    return (browser,)
 
 
 def _extract(video_id: str, options: dict) -> dict:
