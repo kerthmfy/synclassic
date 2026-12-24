@@ -29,7 +29,9 @@ def _get(url: str, params: dict, session=None) -> dict:
     try:
         response = http.get(url, params=params, timeout=20, headers={"User-Agent": USER_AGENT})
     except requests.RequestException as error:
-        raise MusicBrainzError(f"Couldn't reach MusicBrainz: {error}") from error
+        from synclassic import errors
+
+        raise MusicBrainzError(errors.friendly(error)) from error
     if response.status_code in (403, 429, 503):
         raise MusicBrainzError("MusicBrainz asks to slow down; try again in a minute.")
     if response.status_code != 200:

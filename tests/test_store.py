@@ -94,7 +94,8 @@ def test_apple_is_searched_first_and_musicbrainz_is_not_asked():
     web = Catalogue()
     songs = store.search_songs("daft punk", "PH", web)
     assert [(s.id[:3], s.title) for s in songs] == [("it:", "One More Time"), ("it:", "Harder, Better, Faster, Stronger")]
-    assert any(url == store.SEARCH_URL and params["country"] == "PH" for url, params in web.asked)
+    assert any(url == store.SEARCH_URL and params["country"] == "PH" and params["limit"] == 100
+               for url, params in web.asked)  # 50 left songs out (e.g. IV OF SPADES has more than 47)
     assert not any(url.startswith(musicbrainz.BASE) for url, params in web.asked)
 
     albums = store.search_albums("daft punk", "PH", web)

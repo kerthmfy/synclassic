@@ -108,7 +108,9 @@ def _get(url: str, params: dict, session=None):
     try:
         response = http.get(url, params=params, timeout=20, headers={"User-Agent": USER_AGENT})
     except requests.RequestException as error:
-        raise StoreError(f"Couldn't reach the music catalogue: {error}") from error
+        from synclassic import errors
+
+        raise StoreError(errors.friendly(error)) from error
     if response.status_code in (403, 429):
         raise StoreError("The music catalogue asks to slow down; try again in a minute.")
     if response.status_code != 200:
@@ -267,7 +269,10 @@ def _album_key(album: StoreAlbum) -> tuple[str, str]:
     return normalize(album.artist), core_title(album.title)
 
 
-def search_songs(term: str, where: str | None = None, session=None, limit: int = 50) -> list[StoreSong]:
+SEARCH_LIMIT = 100  # Apple takes up to 200; 50 left out real songs an artist has (many are covers or live)
+
+
+def search_songs(term: str, where: str | None = None, session=None, limit: int = SEARCH_LIMIT) -> list[StoreSong]:
     """Songs from Apple's catalogue (your country), or MusicBrainz's if Apple has none."""
     found, errors = [], []
     for search in (lambda: apple_songs(term, country(where), session, limit),
@@ -310,7 +315,7 @@ def search_youtube(term: str, search=None) -> list[StoreSong]:
     return songs
 
 
-def search_albums(term: str, where: str | None = None, session=None, limit: int = 50) -> list[StoreAlbum]:
+def search_albums(term: str, where: str | None = None, session=None, limit: int = SEARCH_LIMIT) -> list[StoreAlbum]:
     """Albums from Apple's catalogue (your country), or MusicBrainz's if Apple has none."""
     found, errors = [], []
     for search in (lambda: apple_albums(term, country(where), session, limit),
