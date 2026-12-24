@@ -627,7 +627,9 @@ def test_find_music_from_the_window(app, monkeypatch):
     page.query.setText("daft punk")
     page.search()
     assert wait_until(app, lambda: page.song_list.topLevelItemCount() == 2)
-    get = page.song_list.itemWidget(page.song_list.topLevelItem(0), 5)
+    row = page.song_list.topLevelItem(0)
+    assert page.song_list.visualItemRect(row).height() >= page.song_list.iconSize().height()  # covers fit
+    get = page.song_list.itemWidget(row, 5).findChild(QtWidgets.QPushButton)
     assert get.text() == "Get"
     get.click()
     assert wait_until(app, lambda: bool(started))

@@ -30,6 +30,7 @@ from synclassic.gui.workers import run_in_background
 from synclassic.sources import store
 
 THUMB = 40
+ROW_HEIGHT = THUMB + 6  # a song row is as tall as its cover, with a little breathing room
 TILE = 150
 
 
@@ -79,6 +80,17 @@ def _fetch_images(urls: list[str], size: int) -> list[tuple[int, QImage]]:
             images.append((index, image))
             break
     return images
+
+
+def _centred(button: QPushButton) -> QWidget:
+    """A cell's button in a holder as tall as a row. A short widget of its own would make the tree
+    shrink the row to the button's height, cutting off the cover art beside it."""
+    holder = QWidget()
+    holder.setFixedHeight(ROW_HEIGHT)
+    box = QHBoxLayout(holder)
+    box.setContentsMargins(0, 0, 0, 0)
+    box.addWidget(button, 0, Qt.AlignmentFlag.AlignCenter)
+    return holder
 
 
 def _icon(image: QImage, size: int) -> QIcon:
@@ -294,9 +306,9 @@ class FindMusicPage(QWidget):
             row = QTreeWidgetItem(["", song.title + (" (Explicit)" if song.explicit else "")
                                    + (" · Video" if song.youtube_kind == "video" else ""), song.artist, song.album,
                                    fmt_time(song.duration_ms / 1000) if song.duration_ms else "", ""])
-            row.setSizeHint(0, QSize(THUMB, THUMB + 6))
+            row.setSizeHint(0, QSize(THUMB, ROW_HEIGHT))
             self.song_list.addTopLevelItem(row)
-            self.song_list.setItemWidget(row, 5, self._get_button(song))
+            self.song_list.setItemWidget(row, 5, _centred(self._get_button(song)))
         self._load_images([s.artwork for s in songs], 100,
                           lambda i, image: self.song_list.topLevelItem(i).setIcon(0, _icon(image, THUMB)),
                           lambda: self.songs is songs)
@@ -340,7 +352,7 @@ class FindMusicPage(QWidget):
                 row = QTreeWidgetItem([str(song.track_number), song.title, song.artist,
                                        fmt_time(song.duration_ms / 1000) if song.duration_ms else "", ""])
                 self.track_list.addTopLevelItem(row)
-                self.track_list.setItemWidget(row, 4, self._get_button(song))
+                self.track_list.setItemWidget(row, 4, _centred(self._get_button(song)))
             missing = [s for s in songs if not self.in_library(s)]
             self.get_album_button.setEnabled(bool(missing))
             self.get_album_button.setText("Get Album" if missing else "In Library")
