@@ -228,6 +228,7 @@ QLineEdit[search="true"]:focus {{ padding-left: 19px; }}
 
 /* ---- pop-up menus (combo boxes) ---- */
 QComboBox {{
+    combobox-popup: 0;  /* a plain popup list: styled here, readable on every look (a menu popup drew black on black) */
     min-height: 18px; padding: 1px 22px 1px 10px; border-radius: 5px; border: 1px solid {k['button_border']};
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {k['button_top']}, stop:0.5 {k['button_lower']},
         stop:1 {k['button_bottom']});

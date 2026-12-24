@@ -130,37 +130,37 @@ class SettingsDialog(QDialog):
         self.apple_aac.setChecked(self.settings.apple_aac)
         self.apple_aac.setToolTip("Some iPods squeak on YouTube's audio. Songs go through Apple's encoder on the way "
                                   "to the iPod. Your Mac's copy isn't changed.")
-        form.addRow("", self.apple_aac)
+        form.addRow(self.apple_aac)
         self.sound_check = QCheckBox("Sound Check: measure each song's loudness so the iPod plays them evenly")
         self.sound_check.setChecked(self.settings.sound_check)
         self.sound_check.setToolTip("Turn Sound Check on on the iPod too: Settings → Sound Check.")
-        form.addRow("", self.sound_check)
+        form.addRow(self.sound_check)
         self.lyrics = QCheckBox("Lyrics: put each song's lyrics inside it (from lrclib.net); the iPod shows them")
         self.lyrics.setChecked(self.settings.lyrics)
-        form.addRow("", self.lyrics)
+        form.addRow(self.lyrics)
         self.song_info = QCheckBox("Fill in genre and year (from Apple Music / MusicBrainz) when Spotify doesn't give them")
         self.song_info.setChecked(self.settings.song_info)
-        form.addRow("", self.song_info)
+        form.addRow(self.song_info)
         self.skip_on_ipod = QCheckBox("Don't download songs that are already on my iPod (they're synced from there)")
         self.skip_on_ipod.setChecked(self.settings.skip_on_ipod)
         self.skip_on_ipod.setToolTip("Saves time and space. Those songs won't be on this Mac, so you can't play "
                                      "them here, and they'd need downloading for another iPod.")
-        form.addRow("", self.skip_on_ipod)
+        form.addRow(self.skip_on_ipod)
         self.music_videos = QCheckBox("Also get each song's official music video, converted for the iPod")
         self.music_videos.setChecked(self.settings.music_videos)
         self.music_videos.setToolTip("Videos > Music Videos on the iPod. About 30-50 MB per video and a minute or two "
                                      "to convert each. Needs ffmpeg with H.264 (Homebrew's has it).")
-        form.addRow("", self.music_videos)
+        form.addRow(self.music_videos)
         self.sync_on_connect = QCheckBox("Update && Sync by itself when the iPod is plugged in")
         self.sync_on_connect.setChecked(self.settings.sync_on_connect)
         self.sync_on_connect.setToolTip("Like iTunes did. Anything that would remove songs or playlists is shown first.")
-        form.addRow("", self.sync_on_connect)
+        form.addRow(self.sync_on_connect)
         self.sync_sound = QCheckBox("Play a chime when a sync finishes")
         self.sync_sound.setChecked(self.settings.sync_sound)
-        form.addRow("", self.sync_sound)
+        form.addRow(self.sync_sound)
         self.check_updates = QCheckBox("Tell me when there's a new version of Synclassic")
         self.check_updates.setChecked(self.settings.check_updates)
-        form.addRow("", self.check_updates)
+        form.addRow(self.check_updates)
         from synclassic.gui import theme
 
         self.appearance = QComboBox()
@@ -193,14 +193,14 @@ class SettingsDialog(QDialog):
         form.addRow("Check for new songs in the background", self.background)
         self.menu_bar = QCheckBox("Show a music note in the menu bar with the current song and controls")
         self.menu_bar.setChecked(self.settings.menu_bar_player)
-        form.addRow("", self.menu_bar)
+        form.addRow(self.menu_bar)
         self.full_reader = QCheckBox("Read playlists over 100 songs in full from Spotify's web page")
         self.full_reader.setChecked(self.settings.full_playlist_reader)
         self.full_reader.setToolTip(
             "Without logging in (or for playlists you only follow), Spotify shares just 100 songs.\n"
             "This opens Spotify's page in a small window and scrolls through it to read every song."
         )
-        form.addRow("", self.full_reader)
+        form.addRow(self.full_reader)
         self.tabs.addTab(music, "General")
 
         # --- spotify ---

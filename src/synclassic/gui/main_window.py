@@ -1005,7 +1005,9 @@ class MainWindow(QMainWindow):
 
             where = {destinations.BOTH: " · saved to this Mac and the iPod",
                      destinations.IPOD: " · saved to the iPod only"}.get(destinations.of_playlist(playlist), "")
-            self.subtitle.setText(f"{len(items)} songs · {length} · {playlist.spec.describe()}{where}")
+            source = {"spotify": "Spotify playlist", "youtube": "YouTube Music playlist",
+                      "soundcloud": "SoundCloud playlist"}.get(playlist.spec.kind, playlist.spec.describe())
+            self.subtitle.setText(f"{len(items)} songs · {length} · {source}{where}")  # the link is in the tooltip
             self.note.setText(playlist.note or "")
             self.note.setVisible(bool(playlist.note))
             self.update_one.setText("Update Playlist")
