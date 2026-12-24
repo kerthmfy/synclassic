@@ -811,8 +811,8 @@ def cmd_genius(args) -> int:
 
 def _store_song(store, song_id: str, country: str):
     if song_id.startswith("dz:"):
-        raise store.StoreError("Deezer links aren't read any more (its public API is closing): find the song again "
-                               "with 'synclassic find songs' (it:… or mb:…).")
+        raise store.StoreError("Deezer links aren't read any more because Deezer is closing its public API "
+                               "(January 2027): find the song again with 'synclassic find songs' (it:… or mb:…).")
     if song_id.startswith("mb:"):
         return store.musicbrainz_song(song_id[3:])
     number = song_id.split(":")[-1]

@@ -347,8 +347,9 @@ def read_album(ref: str, where: str | None = None, session=None) -> SourcePlayli
     """A gotten album's songs (ref: "itunes:album:<id>" or "musicbrainz:album:<id>")."""
     source, _, number = ref.split(":", 2)
     if source == "deezer":  # Gotten before Deezer closed its public API
-        raise StoreError("Deezer's public API is closing, so this album can't be read any more. Remove it from "
-                         "Synclassic and Get it again from Find Music (Apple Music, MusicBrainz or YouTube has it).")
+        raise StoreError("This album came from Deezer's catalogue, which can't be read any more because Deezer is "
+                         "closing its public API (January 2027). Remove it from Synclassic and Get it again from "
+                         "Find Music (Apple Music, MusicBrainz or YouTube has it).")
     album, songs = album_tracks(f"{'mb' if source == 'musicbrainz' else 'it'}:{number}", where, session)
     return SourcePlaylist(album.name, [to_track(s) for s in songs], cover_url=album.artwork)
 

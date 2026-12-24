@@ -37,7 +37,8 @@ def test_a_deezer_link_says_why_it_isnt_read():
         specs_from_input("https://www.deezer.com/us/playlist/42")
     # One added before Deezer closed its API: still in the library, and says so when it's updated.
     old = SourceSpec("deezer", "https://www.deezer.com/playlist/42")
-    assert old.describe() == "Deezer (no longer read): https://www.deezer.com/playlist/42"
+    assert old.describe() == ("Deezer (not read any more: Deezer is closing its public API): "
+                              "https://www.deezer.com/playlist/42")
     with pytest.raises(SourceError, match="came from a Deezer link"):
         read_source(old, None)
 

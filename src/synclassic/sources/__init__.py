@@ -46,7 +46,7 @@ class SourceSpec:
         if self.kind == "spotify":
             return self.ref
         if self.kind == "deezer":  # added before Deezer closed its public API
-            return f"Deezer (no longer read): {self.ref}"
+            return f"Deezer (not read any more: Deezer is closing its public API): {self.ref}"
         if self.kind in streaming.KINDS:
             return f"{streaming.NAMES[self.kind]}: {self.ref}"
         if self.kind == "folder":
@@ -73,8 +73,8 @@ def specs_from_input(text: str) -> list[SourceSpec]:
         if found:
             return [SourceSpec(*found)]
         if "deezer.com" in text or "deezer.page.link" in text:
-            raise SourceError("Deezer links aren't read any more (Deezer is closing its public API). Paste the "
-                              "playlist from Spotify, YouTube Music or SoundCloud instead.")
+            raise SourceError("Deezer links aren't read any more because Deezer is closing its public API "
+                              "(January 2027). Paste the playlist from Spotify, YouTube Music or SoundCloud instead.")
         raise SourceError(f"Not a playlist, album or song link from Spotify, YouTube Music or SoundCloud: {text}")
     path = pathlib.Path(text).expanduser()
     if path.is_dir():
@@ -122,8 +122,9 @@ def read_source(spec: SourceSpec, client: SpotifyClient | None, full_reader: Ful
             except store.StoreError as error:
                 raise SourceError(str(error)) from error
         if spec.kind == "deezer":  # added from a Deezer link before Deezer closed its public API
-            raise SourceError("This playlist came from a Deezer link, which isn't read any more. Remove it and add "
-                              "the same playlist from Spotify, YouTube Music or SoundCloud.")
+            raise SourceError("This playlist came from a Deezer link, which isn't read any more because Deezer is "
+                              "closing its public API (January 2027). Remove it and add the same playlist from "
+                              "Spotify, YouTube Music or SoundCloud.")
         if spec.kind in streaming.KINDS:
             try:
                 return streaming.read(spec.kind, spec.ref)
