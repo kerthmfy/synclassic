@@ -86,3 +86,35 @@ def test_add_a_youtube_link_like_a_spotify_one(monkeypatch):
     assert playlist.name == "Road Trip" and playlist.spec.describe() == (
         "YouTube Music: https://music.youtube.com/playlist?list=PL42")
     assert [i.status for i in library.playlist_tracks(playlist)] == ["pending"] * 2  # found on YouTube next
+
+
+def test_a_private_youtube_playlist_says_how_to_read_it():
+    def extract(url, flat):
+        raise streaming.StreamingError("The playlist does not exist.")
+
+    with pytest.raises(streaming.StreamingError, match="YouTube sign-in from"):
+        streaming.read("youtube", "https://music.youtube.com/playlist?list=PLpriv", extract=extract)
+
+
+def test_youtube_links_use_the_sign_in_browser_when_one_is_chosen(monkeypatch):
+    from synclassic import config
+
+    calls = []
+
+    def fake(url, flat, cookies):
+        calls.append(cookies)
+        if cookies == ("edge",):
+            raise streaming.StreamingError('could not find edge cookies database in "/x"')  # that browser isn't here
+        return {"title": "T", "entries": []}
+
+    monkeypatch.setattr(streaming, "_extract_with", fake)
+    settings = config.load_settings()
+    settings.cookies_from_browser = "safari"
+    config.save_settings(settings)
+    assert streaming._extract("https://music.youtube.com/playlist?list=PL1")["title"] == "T"
+    assert calls == [("safari",)]  # the sign-in browser was used to read it
+    calls.clear()
+    settings.cookies_from_browser = "edge"
+    config.save_settings(settings)
+    assert streaming._extract("https://music.youtube.com/playlist?list=PL1")["title"] == "T"
+    assert calls == [("edge",), None]  # tried with the browser, then without it

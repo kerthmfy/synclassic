@@ -83,6 +83,7 @@ class AddDialog(QDialog):
         link_layout.addWidget(self.link)
         hint = QLabel(
             "In the app: Share → Copy link. Public playlists work without logging in.\n"
+            "Private YouTube playlists work when YouTube sign-in from is set in Settings.\n"
             "Apple Music or Tidal? Export the playlist as a CSV file and use File or Folder."
         )
         hint.setWordWrap(True)
