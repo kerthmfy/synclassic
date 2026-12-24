@@ -113,6 +113,8 @@ class FindMusicPage(QWidget):
         self.albums: list[store.StoreAlbum] = []
         self.album: store.StoreAlbum | None = None
         self.album_songs: list[store.StoreSong] = []
+        self.song_buttons: list[tuple[store.StoreSong, QPushButton]] = []
+        self.album_buttons: list[tuple[store.StoreSong, QPushButton]] = []
         self._generation = 0
         layout = QVBoxLayout(self)
         layout.setContentsMargins(14, 10, 14, 6)
@@ -306,16 +308,35 @@ class FindMusicPage(QWidget):
         button.clicked.connect(clicked)
         return button
 
+    def refresh_states(self) -> None:
+        """Once a download has finished (no job running): Get buttons for songs the library has now say
+        "Downloaded", and a song that didn't make it can be tried again."""
+        for song, button in (*self.song_buttons, *self.album_buttons):
+            if self.in_library(song):
+                if button.text() != "Downloaded":
+                    button.setText("Downloaded")
+                    button.setToolTip("In your library")
+                button.setEnabled(False)
+            elif button.text() == "Getting…":
+                button.setText("Get")
+                button.setEnabled(True)
+        if self.album_songs and all(self.in_library(song) for song in self.album_songs):
+            self.get_album_button.setText("In Library")
+            self.get_album_button.setEnabled(False)
+
     def show_songs(self, songs: list[store.StoreSong]) -> None:
         self.songs = songs
         self.song_list.clear()
+        self.song_buttons = []
         for song in songs:
             row = QTreeWidgetItem(["", song.title + (" (Explicit)" if song.explicit else "")
                                    + (" · Video" if song.youtube_kind == "video" else ""), song.artist, song.album,
                                    fmt_time(song.duration_ms / 1000) if song.duration_ms else "", ""])
             row.setSizeHint(0, QSize(THUMB, ROW_HEIGHT))
             self.song_list.addTopLevelItem(row)
-            self.song_list.setItemWidget(row, 5, _centred(self._get_button(song)))
+            button = self._get_button(song)
+            self.song_list.setItemWidget(row, 5, _centred(button))
+            self.song_buttons.append((song, button))
         self._load_images([s.artwork for s in songs], 100,
                           lambda i, image: self.song_list.topLevelItem(i).setIcon(0, _icon(image, THUMB)),
                           lambda: self.songs is songs)
@@ -343,6 +364,7 @@ class FindMusicPage(QWidget):
         self.album_info.setText(" · ".join(p for p in (album.artist, album.year, album.genre,
                                                         f"{album.track_count} songs") if p))
         self.track_list.clear()
+        self.album_buttons = []
         self.get_album_button.setEnabled(False)
         self.album_cover.setPixmap(QPixmap())
         self.stack.setCurrentIndex(2)
@@ -359,7 +381,9 @@ class FindMusicPage(QWidget):
                 row = QTreeWidgetItem([str(song.track_number), song.title, song.artist,
                                        fmt_time(song.duration_ms / 1000) if song.duration_ms else "", ""])
                 self.track_list.addTopLevelItem(row)
-                self.track_list.setItemWidget(row, 4, _centred(self._get_button(song)))
+                button = self._get_button(song)
+                self.track_list.setItemWidget(row, 4, _centred(button))
+                self.album_buttons.append((song, button))
             missing = [s for s in songs if not self.in_library(s)]
             self.get_album_button.setEnabled(bool(missing))
             self.get_album_button.setText("Get Album" if missing else "In Library")

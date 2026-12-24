@@ -905,6 +905,9 @@ class MainWindow(QMainWindow):
         )
         if self.job is None:
             self._idle_lcd()
+            find_page = getattr(self, "find_page", None)
+            if find_page is not None:
+                find_page.refresh_states()  # "Downloaded" on what just arrived, or try again
         self._update_scrobble_count()
 
     def _idle_lcd(self) -> None:

@@ -983,3 +983,26 @@ def test_the_lcd_follows_the_appearance(app):
         window.close()
 
 
+
+
+def test_a_finished_get_says_downloaded(app):
+    from synclassic.gui import store_view
+    from synclassic.sources import store
+
+    have = set()
+    page = store_view.FindMusicPage(lambda: "", lambda song: song.id in have)
+    song = store.StoreSong(id="it:1", title="Song", artist="Artist", album="Album", album_artist="", album_id="it:1",
+                           track_number=1, disc_number=1, duration_ms=1000, release_date="", genre="", artwork="",
+                           explicit=False)
+    page.show_songs([song])
+    button = page.song_list.itemWidget(page.song_list.topLevelItem(0), 5).findChild(QtWidgets.QPushButton)
+    assert (button.text(), button.isEnabled()) == ("Get", True)
+    button.click()
+    assert (button.text(), button.isEnabled()) == ("Getting…", False)
+    page.refresh_states()  # the job ended and the song isn't in the library: try again
+    assert (button.text(), button.isEnabled()) == ("Get", True)
+    button.click()
+    have.add("it:1")  # the download landed
+    page.refresh_states()
+    assert (button.text(), button.isEnabled()) == ("Downloaded", False)
+    page.close()
