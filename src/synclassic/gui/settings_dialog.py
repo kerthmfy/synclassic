@@ -100,7 +100,8 @@ class SettingsDialog(QDialog):
         self.cookies.setCurrentIndex(index)
         self.cookies.setToolTip(
             "Uses your YouTube sign-in from this browser. YouTube Music Premium members then get 256 kbps AAC.\n"
-            "Also helps with age-restricted songs."
+            "Also helps with age-restricted songs. Pick a browser installed on this Mac; if it isn't there, songs\n"
+            "still download, just without the sign-in."
         )
         form.addRow("YouTube sign-in from", self.cookies)
 

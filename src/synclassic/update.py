@@ -240,6 +240,8 @@ def save_candidate(
         )
         say(f"    download failed: {error}")
         return "failed"
+    if download.note:
+        say(f"    {download.note}")
 
     if settings.song_info and not (item.track.genre and item.track.year):
         from synclassic import song_info
