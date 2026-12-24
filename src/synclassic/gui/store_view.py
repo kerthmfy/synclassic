@@ -269,7 +269,14 @@ class FindMusicPage(QWidget):
             self.status.setText(f"{len(found)} {what} for “{term}”" if found else f"Nothing found for “{term}”. "
                                 "Try fewer or other words.")
 
-        run_in_background(self, work, done, lambda error: self.status.setText(str(error)))
+        def failed(error):
+            if generation != self._generation:
+                return
+            from synclassic import errors
+
+            self.status.setText(errors.friendly(error))  # a Wi-Fi or DNS blip, in plain words
+
+        run_in_background(self, work, done, failed)
 
     def _load_images(self, urls: list[str], size: int, show, still_current) -> None:
         """Load covers in the background; `still_current()` says whether the list they're for is
