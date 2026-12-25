@@ -159,6 +159,12 @@ class MainWindow(QMainWindow):
         self._refresh_timer.setSingleShot(True)
         self._refresh_timer.setInterval(300)
         self._refresh_timer.timeout.connect(self.refresh)
+        # Failed downloads that look like a hiccup get another go by themselves after a while.
+        self._retry_timer = QTimer(self)
+        self._retry_timer.setSingleShot(True)
+        self._retry_timer.timeout.connect(self._retry_failed_now)
+        self._retry_attempts: dict[int, int] = {}  # song id -> how many times it was retried by itself
+        self._retried_ids: set[int] = set()  # the songs the last retry job tried
         # Notice when an iPod is plugged in or ejected.
         self._ipod_timer = QTimer(self)
         self._ipod_timer.setInterval(3000)
@@ -170,6 +176,7 @@ class MainWindow(QMainWindow):
         self.refresh()
         self._apply_menu_bar_player()
         self._restore_window()
+        self._check_failed_retries()
 
     # --- actions and menus ---------------------------------------------------------------------
 
@@ -3788,6 +3795,49 @@ class MainWindow(QMainWindow):
 
         self._run_job("Updating…", work, finished)
 
+    RETRY_AFTER_MS = 3 * 60 * 1000  # first wait before trying failed downloads again; doubles each time
+    RETRY_TIMES = 3  # after this many tries by itself a song stays in Needs Attention for you
+
+    def _check_failed_retries(self) -> None:
+        """When a job ends (or the app opens): songs that failed for something that may pass (the network,
+        YouTube asking to wait) are tried again by themselves a little later, so Needs Attention can empty
+        itself. Songs YouTube no longer has are left for you."""
+        failed = [item for item in self.library.tracks_in_playlists() if item.status == "failed"]
+        if self._retried_ids:  # the retry job just finished: count the ones that failed again
+            for item in failed:
+                if item.id in self._retried_ids:
+                    self._retry_attempts[item.id] = self._retry_attempts.get(item.id, 0) + 1
+            self._retried_ids = set()
+        failed_ids = {item.id for item in failed}
+        self._retry_attempts = {key: count for key, count in self._retry_attempts.items() if key in failed_ids}
+        due = [item for item in failed if self._worth_retrying(item)
+               and self._retry_attempts.get(item.id, 0) < self.RETRY_TIMES]
+        if not due or self.job is not None:
+            return
+        tries = min(self._retry_attempts.get(item.id, 0) for item in due)
+        self._retry_timer.start(self.RETRY_AFTER_MS * (2 ** tries))  # 3, 6, 12 minutes
+
+    @staticmethod
+    def _worth_retrying(item) -> bool:
+        error = (item.error or "").lower()
+        return not any(settled in error for settled in (
+            "isn't available on youtube", "unavailable", "private", "removed", "copyright"))
+
+    def _retry_failed_now(self) -> None:
+        if self.job is not None:
+            self._retry_timer.start(60_000)  # busy: look again in a minute
+            return
+        due = [item for item in self.library.tracks_in_playlists()
+               if item.status == "failed" and self._worth_retrying(item)
+               and self._retry_attempts.get(item.id, 0) < self.RETRY_TIMES]
+        if not due:
+            return
+        for item in due:
+            self.library.update_track(item.id, status="pending", error=None)
+        self._retried_ids = {item.id for item in due}
+        self.say(f"Trying {len(due)} failed song{'s' if len(due) != 1 else ''} again…")
+        self.start_update(None, refresh_sources=False)
+
     def _full_reader(self):
         from synclassic.sources.full_reader import available
 
@@ -3843,6 +3893,7 @@ class MainWindow(QMainWindow):
         self.update_sync_one.setEnabled(True)
         self.stop_action.setEnabled(False)
         self.refresh()
+        self._check_failed_retries()
 
     def _progress(self, number: int, total: int, text: str) -> None:
         if total <= 0:

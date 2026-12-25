@@ -1032,3 +1032,36 @@ def test_tidy_my_ipod_does_the_fixing_and_says_so(app, monkeypatch):
     assert "Lyrics on this Mac: lyrics for 1 song." in shown["info"]
     assert "Album art: every album already has a sharp cover." in shown["info"]
     window.close()
+
+
+def test_failed_downloads_are_tried_again_by_themselves(app, monkeypatch):
+    from synclassic.gui.main_window import MainWindow
+    from synclassic.models import SourcePlaylist, Track
+    from synclassic.sources import SourceSpec
+    from synclassic.update import apply_source
+
+    window = MainWindow()
+    playlist = window.library.add_playlist("Mix", SourceSpec("mine", "mine:test"))
+    apply_source(window.library, playlist, SourcePlaylist("Mix", [Track("Song", ["Artist"], spotify_id="a" * 22)]))
+    item = window.library.playlist_tracks(playlist)[0]
+    window.library.update_track(item.id, status="failed", error="YouTube refused the download (HTTP 403). Try again later")
+    started = []
+    monkeypatch.setattr(window, "start_update", lambda ids, **kw: started.append((ids, kw)))
+    window._check_failed_retries()
+    assert window._retry_timer.isActive() and window._retry_timer.interval() == window.RETRY_AFTER_MS
+    window._retry_timer.stop()
+    window._retry_failed_now()
+    assert started and window.library.track(item.id).status == "pending"  # tried again, quietly
+    window.library.update_track(item.id, status="failed", error="YouTube refused the download (HTTP 403).")  # it failed again
+    window._check_failed_retries()
+    assert window._retry_attempts[item.id] == 1
+    assert window._retry_timer.interval() == 2 * window.RETRY_AFTER_MS  # the next wait is twice as long
+    window._retry_attempts[item.id] = window.RETRY_TIMES
+    window._retry_timer.stop()
+    window._check_failed_retries()
+    assert not window._retry_timer.isActive()  # after 3 tries it stays in Needs Attention for you
+    window._retry_attempts.clear()
+    window.library.update_track(item.id, status="failed", error="This recording isn't available on YouTube in your country.")
+    window._check_failed_retries()
+    assert not window._retry_timer.isActive()  # gone from YouTube: left alone
+    window.close()

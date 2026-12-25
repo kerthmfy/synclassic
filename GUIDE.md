@@ -164,6 +164,10 @@ those songs to a playlist of your own.
 
 ### Pick the right version yourself
 
+A song that failed to download for something that may pass by itself (the network, YouTube asking to
+wait) is tried again automatically a few times while Synclassic is open — after 3, 6 and 12 minutes —
+so Needs attention can clear on its own. Songs YouTube no longer has are left for you.
+
 When Synclassic isn't sure it found the right recording (or found nothing), the song shows under
 **Needs attention** in the app: double-click it to pick. In Terminal:
 
