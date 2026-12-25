@@ -16,6 +16,7 @@ BASE = "https://musicbrainz.org/ws/2"
 COVERS = "https://coverartarchive.org/release"
 USER_AGENT = "Synclassic/0.2.8 ( https://github.com/kerthmfy/synclassic )"
 PAUSE = 1.0  # MusicBrainz allows one request a second
+BUSY_WAIT = 2.0  # when it answers 503 (busy) it usually works a moment later
 
 
 class MusicBrainzError(RuntimeError):
@@ -23,15 +24,19 @@ class MusicBrainzError(RuntimeError):
 
 
 def _get(url: str, params: dict, session=None) -> dict:
-    if PAUSE:
-        time.sleep(PAUSE)
     http = session or requests
-    try:
-        response = http.get(url, params=params, timeout=20, headers={"User-Agent": USER_AGENT})
-    except requests.RequestException as error:
-        from synclassic import errors
+    for attempt in (1, 2):  # 503 "currently busy" now and then: one more try after a short wait
+        if PAUSE:
+            time.sleep(PAUSE)
+        try:
+            response = http.get(url, params=params, timeout=20, headers={"User-Agent": USER_AGENT})
+        except requests.RequestException as error:
+            from synclassic import errors
 
-        raise MusicBrainzError(errors.friendly(error)) from error
+            raise MusicBrainzError(errors.friendly(error)) from error
+        if response.status_code != 503 or attempt == 2:
+            break
+        time.sleep(BUSY_WAIT)
     if response.status_code in (403, 429, 503):
         raise MusicBrainzError("MusicBrainz asks to slow down; try again in a minute.")
     if response.status_code != 200:

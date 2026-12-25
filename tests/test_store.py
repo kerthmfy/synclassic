@@ -225,3 +225,23 @@ def test_youtube_song_details_and_key():
                            genre="", artwork="", explicit=False, youtube_kind="video")
     track = store.to_track(song)
     assert (track.title, track.artists, track.youtube_id) == ("Unreleased", ["Daft Punk"], "clip1")
+
+
+def test_musicbrainz_busy_is_tried_once_more(monkeypatch):
+    from synclassic.sources import musicbrainz
+
+    monkeypatch.setattr(musicbrainz, "PAUSE", 0)
+    monkeypatch.setattr(musicbrainz, "BUSY_WAIT", 0)
+    calls = []
+
+    class Busy:
+        def get(self, url, params=None, timeout=None, headers=None):
+            calls.append(url)
+            if len(calls) == 1:
+                return SimpleNamespace(status_code=503, json=lambda: {"error": "busy"})
+            return SimpleNamespace(status_code=200, json=lambda: {"releases": [
+                {"id": "x", "title": "Discovery", "date": "2001", "artist-credit": [{"name": "Daft Punk"}],
+                 "release-group": {"primary-type": "Album"}}]})
+
+    albums = store.musicbrainz_albums("daft punk discovery", session=Busy())
+    assert len(calls) == 2 and [a.title for a in albums] == ["Discovery"]
