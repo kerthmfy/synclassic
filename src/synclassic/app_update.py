@@ -57,8 +57,8 @@ def is_newer(candidate: str, current: str = __version__) -> bool:
 
 
 def latest(get=None) -> Release | None:
-    """The newest release (by version number; betas count, since Synclassic is in beta), or None when
-    there are none yet. Network problems raise UpdateError."""
+    """The newest stable release (by version number; betas marked pre-release are skipped), or None
+    when there are none yet. Network problems raise UpdateError."""
     get = get or (lambda url: requests.get(url, timeout=15, headers={"Accept": "application/vnd.github+json",
                                                                        "User-Agent": f"Synclassic/{__version__}"}))
     try:
@@ -69,7 +69,8 @@ def latest(get=None) -> Release | None:
         return None
     if response.status_code != 200:
         raise UpdateError(f"GitHub answered HTTP {response.status_code}; try again later.")
-    releases = [r for r in response.json() or [] if isinstance(r, dict) and not r.get("draft") and r.get("tag_name")]
+    releases = [r for r in response.json() or []
+                if isinstance(r, dict) and not r.get("draft") and not r.get("prerelease") and r.get("tag_name")]
     if not releases:
         return None
     data = max(releases, key=lambda r: (parse_version(r["tag_name"]), not is_beta(r["tag_name"])))

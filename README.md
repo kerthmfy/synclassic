@@ -25,7 +25,7 @@ have.
 
 ## Install
 
-1. Download the `.dmg` from the newest [release](https://github.com/kerthmfy/synclassic/releases) (Synclassic is in beta).
+1. Download the `.dmg` from the [latest release](https://github.com/kerthmfy/synclassic/releases/latest).
 2. Drag **Synclassic** into **Applications**.
 3. Open it.
 

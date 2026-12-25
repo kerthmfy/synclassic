@@ -64,14 +64,14 @@ def test_versions_compare_like_numbers():
 
 
 def test_latest_release_and_the_daily_check(monkeypatch):
-    older = {**RELEASE, "tag_name": "v9.0.0", "prerelease": True}
+    older = {**RELEASE, "tag_name": "v9.0.0"}
     draft = {**RELEASE, "tag_name": "v10.0.0", "draft": True}
-    beta = {**RELEASE, "tag_name": "v9.1.0-beta.2", "prerelease": True}
-    releases = [draft, older, {**RELEASE, "prerelease": True}, beta]  # every release is a beta for now
+    beta = {**RELEASE, "tag_name": "v9.2.0-beta.1", "prerelease": True}
+    releases = [draft, older, {**RELEASE, "tag_name": "v9.1.0", "prerelease": False}, beta]
     release = app_update.latest(lambda url: response(200, releases))
     assert release.version == "9.1.0" and release.download.endswith(".dmg") and release.notes == "New things"
+    assert app_update.latest(lambda url: response(200, [draft, beta])) is None  # betas are skipped
     assert app_update.latest(lambda url: response(200, [])) is None  # no releases yet
-    assert app_update.latest(lambda url: response(200, [draft])) is None
     with pytest.raises(app_update.UpdateError):
         app_update.latest(lambda url: response(500))
 
