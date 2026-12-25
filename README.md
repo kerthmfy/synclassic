@@ -10,7 +10,8 @@ Paste a playlist link, plug in your iPod, and the songs end up on it. Covers, ly
 No iTunes needed.
 
 It works with Spotify, YouTube Music and SoundCloud playlists, and with music files you already
-have.
+have. The first time it opens, a short walkthrough shows the cable you need, watches your iPod
+appear, and starts you off with a search or a playlist link.
 
 ## What you need
 
@@ -73,6 +74,8 @@ sure Synclassic can read your iPod safely.
 
 - Synclassic never removes anything from your iPod without showing you first, and it backs up
   the iPod's database before changing it.
+- New here or showing someone? **Help → Show Welcome Walkthrough…** brings back the three-page
+  guide: the cable and adapter, plugging in your iPod, and where your music comes from.
 - Already have some songs? **File → Add Songs from Your Mac** (or **Add Your Music…** in Find
   Music). They stay where they are, and nothing gets downloaded twice.
 - Not in any playlist? **Find Music** searches Apple's catalogue and MusicBrainz, with a **YouTube**
