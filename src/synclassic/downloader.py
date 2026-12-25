@@ -13,7 +13,7 @@ from synclassic.config import Settings
 # What yt-dlp says when the browser chosen for YouTube sign-in has no cookie database (not installed, never opened).
 COOKIES_MISSING = "cookies database"
 BROWSERS = {"safari": "Safari", "chrome": "Chrome", "firefox": "Firefox", "brave": "Brave", "edge": "Edge",
-            "chromium": "Arc or Chromium", "opera": "Opera", "vivaldi": "Vivaldi", "whale": "Whale"}
+            "chromium": "Chromium", "opera": "Opera", "vivaldi": "Vivaldi", "whale": "Whale"}
 
 
 class DownloadError(RuntimeError):

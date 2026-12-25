@@ -30,7 +30,7 @@ from synclassic.sources import spotify_auth
 from synclassic.sources.spotify_api import SpotifyClient
 
 BROWSERS = [("Off", ""), ("Safari", "safari"), ("Chrome", "chrome"), ("Firefox", "firefox"), ("Brave", "brave"),
-            ("Edge", "edge"), ("Arc / Chromium", "chromium"), ("Helium", "helium")]
+            ("Edge", "edge"), ("Chromium-based browser", "chromium"), ("Helium", "helium")]
 DASHBOARD = "https://developer.spotify.com/dashboard"
 
 
