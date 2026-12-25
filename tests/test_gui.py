@@ -1004,7 +1004,8 @@ def test_a_finished_get_says_downloaded(app):
     button.click()
     have.add("it:1")  # the download landed
     page.refresh_states()
-    assert (button.text(), button.isEnabled()) == ("Downloaded", False)
+    assert (button.text(), button.isEnabled()) == ("✓", False)  # a green tick: it fits where the word didn't
+    assert "Downloaded" in button.toolTip() and button.styleSheet()
     page.close()
 
 

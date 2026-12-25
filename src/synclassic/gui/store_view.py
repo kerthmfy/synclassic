@@ -311,11 +311,14 @@ class FindMusicPage(QWidget):
     def refresh_states(self) -> None:
         """Once a download has finished (no job running): Get buttons for songs the library has now say
         "Downloaded", and a song that didn't make it can be tried again."""
+        from synclassic.gui.theme import c
+
         for song, button in (*self.song_buttons, *self.album_buttons):
             if self.in_library(song):
-                if button.text() != "Downloaded":
-                    button.setText("Downloaded")
-                    button.setToolTip("In your library")
+                if button.text() in ("Get", "Getting…"):  # it just arrived: a green tick (the word was cut off)
+                    button.setText("✓")
+                    button.setToolTip("Downloaded — in your library")
+                    button.setStyleSheet(f"QPushButton, QPushButton:disabled {{ color: {c('good')}; }}")
                 button.setEnabled(False)
             elif button.text() == "Getting…":
                 button.setText("Get")
