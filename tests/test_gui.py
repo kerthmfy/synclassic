@@ -1066,3 +1066,19 @@ def test_failed_downloads_are_tried_again_by_themselves(app, monkeypatch):
     window._check_failed_retries()
     assert not window._retry_timer.isActive()  # gone from YouTube: left alone
     window.close()
+
+
+def test_walkthrough_lands_search_and_link_where_they_belong(app, monkeypatch):
+    from synclassic.gui.add_dialog import AddDialog
+    from synclassic.gui.main_window import FIND, MainWindow
+
+    window = MainWindow()
+    monkeypatch.setattr(window.find_page, "search", lambda: None)
+    window.start_find_music("IV OF SPADES")
+    assert window.current_key == FIND and window.find_page.query.text() == "IV OF SPADES"
+    dialog = AddDialog(window, prefill="https://music.youtube.com/playlist?list=OLAK5uy_x")
+    assert dialog.link.text() == "https://music.youtube.com/playlist?list=OLAK5uy_x"
+    dialog.reject()
+    help_menu = next(a.menu() for a in window.menuBar().actions() if a.text() == "Help")
+    assert any(a.text() == "Show Welcome Walkthrough…" for a in help_menu.actions())
+    window.close()

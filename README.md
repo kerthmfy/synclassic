@@ -17,6 +17,8 @@ have.
 - A Mac with Apple silicon (M1 or later) and macOS 14.4 or later.
   On an Intel Mac, [install from source](#install-from-source) instead.
 - An iPod 5th / 5.5th generation (Video) or an iPod classic. Rockbox works too.
+- Its cable (30-pin to USB-A), and on newer MacBooks a USB-C adapter that carries data — some
+  adapters only charge, and the iPod won't appear through those.
 
 > Synclassic is used day to day on one iPod, a 5.5G. The iPod classic, nano 3G/4G and Rockbox
 > should still work, but they haven't been tried on a real iPod as I don't have tons of those of
@@ -59,9 +61,10 @@ To update later: `git pull` and `pip install -e .` in that folder.
 
 ## Your first sync
 
-1. Click **＋ Add** and paste a playlist link.
-2. Click **⟳ Update**. Synclassic finds every song and downloads it.
-3. Plug in your iPod, click **Update & Sync** and pick **Sync iPod Now**.
+1. Open Synclassic: the short walkthrough shows what you need and watches as you plug your iPod in.
+2. Find a song in **Find Music**, or paste a playlist link with **＋ Add**.
+3. Click **⟳ Update**. Synclassic finds every song and downloads it.
+4. With the iPod plugged in, click **Update & Sync** and pick **Sync iPod Now**.
 
 The first time, click **Check iPod** on the iPod page. It doesn't change anything, it just makes
 sure Synclassic can read your iPod safely.

@@ -290,6 +290,9 @@ class MainWindow(QMainWindow):
         view_menu.addSeparator()
         view_menu.addAction(self.log_action)
         help_menu = bar.addMenu("Help")
+        walkthrough = QAction("Show Welcome Walkthrough…", self)
+        walkthrough.triggered.connect(self.show_walkthrough)
+        help_menu.addAction(walkthrough)
         updates = QAction("Check for Updates…", self)
         updates.triggered.connect(lambda: self.check_for_updates(quiet=False))
         help_menu.addAction(updates)
@@ -3644,6 +3647,26 @@ class MainWindow(QMainWindow):
         if self.ipod_graphic.isVisible():
             self.ipod_graphic.update()
 
+    def show_walkthrough(self) -> None:
+        """Help → Show Welcome Walkthrough…: the first-run guide, again."""
+        from synclassic.gui.setup_assistant import SetupAssistant
+
+        if self.job is not None:
+            QMessageBox.information(self, "Busy", "Wait for the current task to finish first.")
+            return
+        assistant = SetupAssistant(self)
+        assistant.exec()
+        assistant.follow_up(self)
+        self.refresh()
+
+    def start_find_music(self, query: str = "") -> None:
+        """Open Find Music, looking up `query` if there is one (the walkthrough's search box)."""
+        self.current_key = FIND
+        self._show_current()
+        if query:
+            self.find_page.query.setText(query)
+            self.find_page.search()
+
     def open_settings(self) -> None:
         before = load_settings().folder_layout
         SettingsDialog(self).exec()
@@ -3659,11 +3682,11 @@ class MainWindow(QMainWindow):
             self.status_label.setText("Ready")
             self.refresh()
 
-    def add_playlists(self) -> None:
+    def add_playlists(self, prefill: str = "") -> None:
         if self.job is not None:
             QMessageBox.information(self, "Busy", "Wait for the current update to finish, or press Stop.")
             return
-        dialog = AddDialog(self, open_settings=self.open_settings)
+        dialog = AddDialog(self, open_settings=self.open_settings, prefill=prefill)
         if dialog.exec() != AddDialog.DialogCode.Accepted:
             return
         if dialog.song_files:  # music files: into a playlist you pick, not a playlist of their own

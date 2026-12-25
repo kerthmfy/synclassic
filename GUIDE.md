@@ -616,7 +616,9 @@ needs.
 ### The standalone app (.dmg)
 
 `Synclassic.app` with Python, ffmpeg and deno inside: no Homebrew, no Terminal. The first time
-it opens, a short setup assistant asks where your music goes and how the app should look. Two
+it opens, a short walkthrough covers the cable and plugging your iPod in, then offers one search
+box or a playlist link to start with (folder, format and look keep their defaults; Settings has
+them). Help → **Show Welcome Walkthrough…** brings it back; Skip leaves it for later. Two
 ways to make it:
 
 - **On GitHub**: push a version tag (`git tag v0.2.0 && git push --tags`) or run Actions → **Mac

@@ -58,7 +58,7 @@ def load_my_spotify(task) -> tuple[str, list[dict]] | None:
 class AddDialog(QDialog):
     """After exec(): `inputs` holds what to add, `name` an optional custom name."""
 
-    def __init__(self, parent=None, open_settings=None):
+    def __init__(self, parent=None, open_settings=None, prefill: str = ""):
         super().__init__(parent)
         self.setWindowTitle("Add playlists")
         self.resize(620, 480)
@@ -167,7 +167,9 @@ class AddDialog(QDialog):
         clipboard = QGuiApplication.clipboard().text().strip()
         from synclassic.sources import streaming
 
-        if parse_spotify_ref(clipboard) or streaming.parse_link(clipboard, resolve=lambda url: url):  # no network
+        if prefill:
+            self.link.setText(prefill)
+        elif parse_spotify_ref(clipboard) or streaming.parse_link(clipboard, resolve=lambda url: url):  # no network
             self.link.setText(clipboard)
         self._update_ok()
         run_in_background(self, load_my_spotify, self._show_mine, lambda error: self._show_mine_error(error))

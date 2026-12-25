@@ -61,7 +61,9 @@ def _first_run(window) -> None:
     from synclassic.gui.setup_assistant import SetupAssistant, should_show
 
     if should_show(window.library):
-        SetupAssistant(window).exec()
+        assistant = SetupAssistant(window)
+        assistant.exec()
+        assistant.follow_up(window)  # take them to the search or playlist link they chose
         window.refresh()
     else:
         _check_tools(window)

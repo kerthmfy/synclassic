@@ -95,7 +95,9 @@ def app():
     return QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
 
 
-def test_setup_assistant_only_the_first_time(app, tmp_path):
+def test_walkthrough_first_run_defaults_and_skip(app):
+    from PySide6 import QtWidgets
+
     from synclassic.gui import theme
     from synclassic.gui.setup_assistant import SetupAssistant, should_show
     from synclassic.library import Library
@@ -104,24 +106,80 @@ def test_setup_assistant_only_the_first_time(app, tmp_path):
     library = Library(config.app_dir() / "library.db")
     assert should_show(library)
     dialog = SetupAssistant()
-    for _ in range(3):
-        dialog.next.click()
+    assert dialog.pages.count() == 3
+    dialog.next.click()  # what you need -> plug in
+    dialog.next.click()  # plug in -> where your music comes from
     assert dialog.next.text() == "Start Using Synclassic"
-    dialog.folder.setText(str(tmp_path / "Music"))
-    dialog.format.setCurrentIndex(1)
-    dialog.appearance.setCurrentIndex(dialog.appearance.findData("dark"))
-    dialog.updates.setChecked(False)
-    dialog.next.click()
+    dialog.search.setText("IV OF SPADES")
+    dialog.next.click()  # finish
+    assert dialog.open_search == "IV OF SPADES" and dialog.open_link == ""
     settings = config.load_settings()
-    assert (settings.music_dir, settings.format, settings.appearance, settings.check_updates, settings.setup_done) == (
-        str(tmp_path / "Music"), "mp3", "dark", False, True)
+    assert settings.setup_done and settings.format == "m4a"  # no folder/format/look questions, defaults stand
     assert not should_show(library)
     theme.apply(app, "aqua")
+
+    # Reopened (Help): skipping stores nothing and closes.
+    again = SetupAssistant()
+    again.skip.click()
+    assert again.result() == QtWidgets.QDialog.DialogCode.Accepted and again.open_link == ""
 
     # Someone who already has playlists never sees it.
     config.save_settings(config.Settings())
     library.add_playlist("Mine", SourceSpec("m3u", "/x.m3u8"))
     assert not should_show(library) and config.load_settings().setup_done
+
+
+def test_walkthrough_watches_for_the_ipod_and_helps_if_it_never_appears(app, monkeypatch):
+    import time
+
+    from PySide6.QtWidgets import QLabel
+
+    from synclassic.gui.setup_assistant import SetupAssistant
+    from synclassic.ipod import device
+
+    dialog = SetupAssistant()
+    dialog.next.click()
+    assert dialog.pages.currentIndex() == 1 and dialog._timer.isActive()
+    # Nothing plugged in (tests see no iPod): after the wait, the things to try show up.
+    dialog._wait_started = time.monotonic() - dialog.WAIT_SECONDS - 1
+    dialog._poll_ipod()
+    assert not dialog.ipod_help.isHidden() and dialog.ipod_status.text() == "No iPod yet."
+    texts = " ".join(w.text() for w in dialog.ipod_help.findChildren(QLabel))
+    assert "carries data" in texts and "Menu and Select" in texts
+    # Check Again goes back to waiting; Continue without iPod moves on.
+    dialog.check_again_button.click()
+    assert dialog.ipod_help.isHidden() and dialog._timer.isActive()
+    dialog.without_ipod_button.click()
+    assert dialog.pages.currentIndex() == 2
+    # With an iPod present it is noticed at once, by name.
+    monkeypatch.setattr(device, "find_ipods", lambda: [SimpleNamespace(name="Kerth\'s iPod")])
+    dialog._go(-1)
+    dialog._poll_ipod()
+    assert "Found “Kerth\'s iPod”" in dialog.ipod_status.text() and dialog.ipod_help.isHidden()
+    dialog.reject()
+
+
+def test_walkthrough_opens_what_they_chose(app):
+    from synclassic.gui.setup_assistant import SetupAssistant
+
+    calls = []
+
+    class Window:
+        def add_playlists(self, prefill=""):
+            calls.append(("link", prefill))
+
+        def start_find_music(self, query=""):
+            calls.append(("search", query))
+
+    window = Window()
+    dialog = SetupAssistant()
+    dialog.open_search = "Kabisado"
+    dialog.follow_up(window)
+    assert calls[-1] == ("search", "Kabisado")
+    dialog2 = SetupAssistant()
+    dialog2.open_link = "https://music.youtube.com/playlist?list=OLAK5uy_x"
+    dialog2.follow_up(window)
+    assert calls[-1] == ("link", "https://music.youtube.com/playlist?list=OLAK5uy_x")
 
 
 def test_check_for_updates_from_the_window(app, monkeypatch):
