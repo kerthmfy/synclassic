@@ -1006,3 +1006,29 @@ def test_a_finished_get_says_downloaded(app):
     page.refresh_states()
     assert (button.text(), button.isEnabled()) == ("Downloaded", False)
     page.close()
+
+
+def test_tidy_my_ipod_does_the_fixing_and_says_so(app, monkeypatch):
+    from synclassic.gui.main_window import MainWindow
+    from synclassic.ipod import art_fix, info_fill, lyrics_sync
+
+    window = MainWindow()
+    monkeypatch.setattr(lyrics_sync, "library_missing", lambda library: ["song"])
+    monkeypatch.setattr(lyrics_sync, "fill_library", lambda library, **kw: lyrics_sync.LyricsResult(found=1))
+    monkeypatch.setattr(info_fill, "library_missing", lambda library: [])
+    monkeypatch.setattr(art_fix, "scan_library", lambda library, *a, **k: [])
+    monkeypatch.setattr(QtWidgets.QMessageBox, "question",
+                        lambda *a, **k: QtWidgets.QMessageBox.StandardButton.Yes)
+    shown = {}
+
+    def show_box(box):
+        shown.update(title=box.windowTitle(), text=box.text(), info=box.informativeText())
+        return QtWidgets.QMessageBox.StandardButton.Ok
+
+    monkeypatch.setattr(QtWidgets.QMessageBox, "exec", show_box)
+    window.tidy_ipod()
+    assert wait_until(app, lambda: window.job is None and bool(shown))
+    assert shown["text"] == "Tidy finished."
+    assert "Lyrics on this Mac: lyrics for 1 song." in shown["info"]
+    assert "Album art: every album already has a sharp cover." in shown["info"]
+    window.close()

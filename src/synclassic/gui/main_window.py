@@ -221,6 +221,8 @@ class MainWindow(QMainWindow):
                                    "Recently Added, Top 25 Most Played and more, kept up to date by the iPod")
         self.fix_art_action = action("Fix Album Art…", self.show_fix_art, None,
                                      "Find missing or pixelated covers on the iPod and put sharp ones on")
+        self.tidy_action = action("Tidy My iPod…", self.tidy_ipod, None,
+                                  "One pass: check the iPod, then add missing lyrics, genres, years and album art")
         self.scrobble_action = action("Scrobble to Last.fm", lambda: self.scrobble_now())
         self.folder_action = action("Show Music Folder", lambda: reveal_in_finder(load_settings().music_path))
         self.settings_action = action("Settings…", self.open_settings, QKeySequence.StandardKey.Preferences)
@@ -248,13 +250,14 @@ class MainWindow(QMainWindow):
         bar = self.menuBar()
         file_menu = bar.addMenu("File")
         for act in (self.add_action, self.add_songs_action, self.new_playlist_action, self.subscribe_action, None, self.update_action, self.podcasts_update_action, self.stop_action, None, self.folder_action,
-                    self.fix_art_action, self.lyrics_action, self.info_fill_action, None, self.settings_action):
+                    self.tidy_action, self.fix_art_action, self.lyrics_action, self.info_fill_action, None,
+                    self.settings_action):
             file_menu.addSeparator() if act is None else file_menu.addAction(act)
         ipod_menu = bar.addMenu("iPod")
         for act in (self.update_sync_action, self.sync_action, None, self.new_ipod_playlist_action, self.smart_action,
                     self.audiobooks_action, self.extras_action,
                     self.import_ipod_playlist_action, self.info_action, None, self.scrobble_action, None,
-                    self.backups_action, self.cleanup_action, self.fix_art_action, self.lyrics_action,
+                    self.backups_action, self.cleanup_action, self.tidy_action, self.fix_art_action, self.lyrics_action,
                     self.info_fill_action, self.soundcheck_action, self.fix_squeaks_action, self.ipod_action, None,
                     self.eject_action):
             ipod_menu.addSeparator() if act is None else ipod_menu.addAction(act)
@@ -705,8 +708,8 @@ class MainWindow(QMainWindow):
         info.addWidget(choices)
         info.addWidget(self.rockbox_box)
         maintenance = FlowRow()
-        for text, slot in (("Backups…", self.show_backups), ("Clean Up…", self.show_cleanup),
-                           ("Fix Album Art…", self.show_fix_art)):
+        for text, slot in (("Tidy Up…", self.tidy_ipod), ("Backups…", self.show_backups),
+                           ("Clean Up…", self.show_cleanup), ("Fix Album Art…", self.show_fix_art)):
             button = QPushButton(text)
             button.clicked.connect(slot)
             maintenance.addWidget(button)
@@ -1839,6 +1842,119 @@ class MainWindow(QMainWindow):
                 self._load_ipod_contents()
 
         self._run_job("Filling in genres and years…", work, finished, verb="Looking up")
+
+    def tidy_ipod(self) -> None:
+        """One pass over the iPod (and this Mac's songs): check the iPod and fill in what's missing —
+        lyrics, genre and year, and sharp album art — then say what was done and what still needs you."""
+        from synclassic.ipod import art_fix, info_fill, lyrics_sync
+
+        if self.job is not None:
+            QMessageBox.information(self, "Busy", "Wait for the current task to finish first.")
+            return
+        ipod, path = self.ipod, self.library_path
+        mac_lyrics, mac_info = len(lyrics_sync.library_missing(self.library)), len(info_fill.library_missing(self.library))
+        ipod_lyrics = len(lyrics_sync.ipod_missing(ipod, self.library)) if ipod is not None else 0
+        ipod_info = len(info_fill.ipod_missing(ipod, self.library)) if ipod is not None else 0
+        attention = [i for i in self.library.tracks_in_playlists() if i.status in ATTENTION_STATUSES]
+        what = []
+        if ipod is not None:
+            what.append("Check the iPod for problems")
+        if mac_lyrics or ipod_lyrics:
+            what.append(f"Add lyrics to {mac_lyrics + ipod_lyrics} songs")
+        if mac_info or ipod_info:
+            what.append(f"Fill in genre and year for {mac_info + ipod_info} songs")
+        what.append("Find and put on missing or blurry album art")
+        if attention:
+            what.append(f"Point out the {len(attention)} song{'s' if len(attention) != 1 else ''} that need attention")
+        where = f"“{ipod.name}”" if ipod is not None else "the songs on this Mac"
+        answer = QMessageBox.question(
+            self, "Tidy My iPod" if ipod is not None else "Tidy My Music",
+            f"Tidy up {where}?\n\n• " + "\n• ".join(what) + "\n\nNothing already filled in is changed, and a backup "
+            "is made before anything on the iPod changes. You can stop any time.")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        make_backup = ipod is not None and ipod.root not in self._backed_up
+
+        def work(task):
+            from synclassic.ipod.check import check
+
+            library = Library(path)
+            done: list[str] = []
+            backed_up = not make_backup
+            try:
+                if not task.should_stop() and (mac_lyrics or ipod_lyrics):
+                    if mac_lyrics:
+                        result = lyrics_sync.fill_library(library, progress=task.progress.emit,
+                                                          should_stop=task.should_stop, say=task.say)
+                        done.append(f"Lyrics on this Mac: {result.summary()}")
+                    if ipod_lyrics and ipod is not None and not task.should_stop():
+                        result = lyrics_sync.fill_ipod(ipod, library, make_backup=not backed_up,
+                                                       progress=task.progress.emit, should_stop=task.should_stop,
+                                                       say=task.say)
+                        done.append(f"Lyrics on the iPod: {result.summary()}")
+                        backed_up = backed_up or bool(result.found)
+                if not task.should_stop() and (mac_info or ipod_info):
+                    if mac_info:
+                        result = info_fill.fill_library(library, progress=task.progress.emit,
+                                                        should_stop=task.should_stop, say=task.say)
+                        done.append(f"Genres and years on this Mac: {result.summary()}")
+                    if ipod_info and ipod is not None and not task.should_stop():
+                        result = info_fill.fill_ipod(ipod, library, make_backup=not backed_up,
+                                                     progress=task.progress.emit, should_stop=task.should_stop,
+                                                     say=task.say)
+                        done.append(f"Genres and years on the iPod: {result.summary()}")
+                        backed_up = backed_up or bool(result.updated)
+
+                if not task.should_stop():
+                    def scanning(number, total, text):
+                        task.progress.emit(number, total, f"Checking covers… {number} of {total} albums")
+
+                    albums = art_fix.scan(ipod, library, False, scanning, task.should_stop) if ipod else []
+                    on_ipod = {p for album in albums for p in album.library_files}
+                    albums += art_fix.scan_library(library, on_ipod, scanning, task.should_stop)
+
+                    def finding(number, total, text):
+                        task.progress.emit(number, total, f"Looking for sharp covers… {number} of {total}: {text}")
+
+                    if albums:
+                        art_fix.find_covers(albums, progress=finding, should_stop=task.should_stop)
+                    covers = [album for album in albums if album.new_cover]
+                    if covers and not task.should_stop():
+                        target = ipod if ipod is not None and any(album.songs for album in covers) else None
+                        count = art_fix.apply(target, covers, make_backup=not backed_up, say=task.say)
+                        done.append(f"Album art: new covers for {count} song{'s' if count != 1 else ''} "
+                                    f"({len(covers)} album{'s' if len(covers) != 1 else ''}).")
+                    elif not albums:
+                        done.append("Album art: every album already has a sharp cover.")
+                    else:
+                        done.append(f"Album art: {len(albums)} album{'s' if len(albums) != 1 else ''} could look "
+                                    "better, but no sharper cover was found.")
+                if ipod is not None and not task.should_stop():
+                    report = check(ipod)
+                    done.append("iPod check: looks good." if report.safe_to_manage
+                                else "iPod check found: " + "; ".join(report.problems))
+                if attention:
+                    done.append(f"Still need attention: {len(attention)} song{'s' if len(attention) != 1 else ''} "
+                                "(see Needs Attention).")
+                for line in done:
+                    task.say(line)
+                return {"summary": "Stopped." if task.should_stop() else "Tidy finished.", "details": done}
+            finally:
+                library.close()
+
+        def finished(result):
+            if ipod is not None:
+                self._backed_up.add(ipod.root)
+                self._load_ipod_contents()
+            if isinstance(result, dict):
+                box = QMessageBox(self)
+                box.setWindowTitle("Tidy My iPod" if ipod is not None else "Tidy My Music")
+                box.setIcon(QMessageBox.Icon.Information)
+                box.setText(result.get("summary", "Done."))
+                box.setInformativeText("\n".join(result.get("details", [])))
+                box.exec()
+
+        self._run_job("Tidying up…", work, finished, verb="Tidying")
 
     def _rockbox_toggled(self, on: bool) -> None:
         from synclassic.ipod import rockbox

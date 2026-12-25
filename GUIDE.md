@@ -397,6 +397,11 @@ else on the iPod stays. (macOS asks once for permission to read Contacts and Not
 Top 25 Most Played, My Top Rated and Never Played, as real iPod smart playlists. The iPod keeps
 them up to date as you play, and every sync refreshes them.
 
+**Tidy My iPod…** (iPod or File menu; **Tidy Up…** on the iPod page): the one to press if you don't know
+what to press. It checks the iPod, adds lyrics to songs without them, fills in missing genres and years,
+puts on sharper album art where it can find it, and then tells you what it did and which songs still
+need attention. Nothing already filled in is changed, and it backs the iPod up first.
+
 **Fix Album Art…** (iPod menu, File menu, or `synclassic ipod art`): finds albums whose cover
 is missing or small enough to look pixelated (under 300 px), on the iPod and among the songs
 on your Mac, and looks for sharp ones: the album's Spotify cover for songs Synclassic
