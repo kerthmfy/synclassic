@@ -1,5 +1,6 @@
 """Downloads: options, plain errors, and a browser sign-in that isn't on this Mac."""
 
+import os
 import pathlib
 from dataclasses import replace
 
@@ -82,3 +83,50 @@ def test_netscape_cookie_file(tmp_path):
     lines = [line for line in path.read_text().splitlines() if not line.startswith("# ")]
     assert lines[-1].split("\t") == [".youtube.com", "TRUE", "/", "TRUE", "0", "SID", "abc"]
     assert len(lines) == 1  # an empty cookie is left out
+
+
+def test_the_auto_option_picks_the_chromium_browser_used_last(tmp_path):
+    from synclassic.ytcookies import chromium_browsers
+
+    for folder, when in (("Google/Chrome/Default", 1000), ("Vivaldi/Default", 5000), ("net.imput.helium/Default", 3000)):
+        database = tmp_path / folder / "Cookies"
+        database.parent.mkdir(parents=True)
+        database.write_bytes(b"x")
+        os.utime(database, (when, when))
+    found = chromium_browsers(tmp_path)
+    assert [name for name, _, _ in found] == ["Vivaldi", "Helium", "Chrome"]
+    assert (found[0][2], found[1][2]) == ("Vivaldi Safe Storage", "Helium Storage Key")
+
+
+def test_the_auto_option_writes_the_cookie_file(tmp_path, monkeypatch):
+    from synclassic import ytcookies
+
+    database = tmp_path / "Vivaldi" / "Default" / "Cookies"
+    monkeypatch.setattr(ytcookies, "chromium_browsers", lambda root=None: [("Vivaldi", database, "Vivaldi Safe Storage")])
+    monkeypatch.setattr(ytcookies, "cookies_from_database",
+                        lambda db, item: [(".youtube.com", "SID", "abc", "/", 0, True, False)])
+    options = ytcookies.cookie_options("chromium", tmp_path)
+    assert "SID\tabc" in pathlib.Path(options["cookiefile"]).read_text()
+
+
+def test_the_auto_option_skips_a_browser_it_cannot_read(tmp_path, monkeypatch):
+    from synclassic import ytcookies
+
+    def read(database, item):
+        if item == "Chrome Safe Storage":
+            raise ytcookies.CookiesUnavailable("keychain said no")
+        return [(".youtube.com", "SID", "abc", "/", 0, True, False)]
+
+    monkeypatch.setattr(ytcookies, "chromium_browsers", lambda root=None: [
+        ("Chrome", tmp_path / "a", "Chrome Safe Storage"), ("Vivaldi", tmp_path / "b", "Vivaldi Safe Storage")])
+    monkeypatch.setattr(ytcookies, "cookies_from_database", read)
+    options = ytcookies.cookie_options("chromium", tmp_path)
+    assert "SID\tabc" in pathlib.Path(options["cookiefile"]).read_text()
+
+
+def test_the_auto_option_without_a_chromium_browser_has_no_cookies(tmp_path, monkeypatch):
+    from synclassic import ytcookies
+
+    monkeypatch.setattr(ytcookies, "chromium_browsers", lambda root=None: [])
+    with pytest.raises(ytcookies.CookiesUnavailable):
+        ytcookies.cookie_options("chromium", tmp_path)

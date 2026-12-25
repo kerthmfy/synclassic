@@ -1,8 +1,9 @@
 """Cookies from the browser chosen for YouTube sign-in, ready for yt-dlp.
 
-yt-dlp reads the Chromium-family browsers and Safari itself, but not Helium: it is Chromium-based
-with a cookie folder and a keychain key of its own ("Helium Storage Key"), so those cookies are
-deciphered here and handed to yt-dlp as a cookie file.
+yt-dlp reads Chrome, Brave, Edge, Firefox and Safari itself. The other Chromium-family browsers
+(Helium, Vivaldi, Opera, Arc, Whale, Chromium) each keep their cookies in a folder and keychain
+key of their own, so those cookies are deciphered here and handed to yt-dlp as a cookie file.
+"Chromium-based browser" (the "chromium" setting) means whichever of them was used most recently.
 """
 
 from __future__ import annotations
@@ -16,6 +17,18 @@ import tempfile
 
 HELIUM_DIR = pathlib.Path.home() / "Library" / "Application Support" / "net.imput.helium"
 HELIUM_KEYCHAIN_ITEM = "Helium Storage Key"
+# macOS: browser name, its folders under ~/Library/Application Support, and its cookie's keychain item.
+CHROMIUM_BROWSERS = (
+    ("Chrome", ("Google/Chrome",), "Chrome Safe Storage"),
+    ("Chromium", ("Chromium",), "Chromium Safe Storage"),
+    ("Helium", ("net.imput.helium",), HELIUM_KEYCHAIN_ITEM),
+    ("Brave", ("BraveSoftware/Brave-Browser",), "Brave Safe Storage"),
+    ("Edge", ("Microsoft Edge",), "Microsoft Edge Safe Storage"),
+    ("Vivaldi", ("Vivaldi",), "Vivaldi Safe Storage"),
+    ("Arc", ("Arc/User Data", "Arc"), "Arc Safe Storage"),
+    ("Whale", ("Naver/Whale",), "Whale Safe Storage"),
+    ("Opera", ("com.operasoftware.Opera",), "Opera Safe Storage"),
+)
 _WINDOWS_EPOCH_OFFSET = 11644473600  # seconds between 1601-01-01 (Chrome's clock) and 1970-01-01
 
 
@@ -24,28 +37,60 @@ class CookiesUnavailable(RuntimeError):
 
 
 def cookie_options(browser: str, folder: pathlib.Path) -> dict:
-    """yt-dlp options for the chosen browser: its own reader for most, a cookie file for Helium.
-    `folder` is where that file goes and must outlive the yt-dlp run; an empty dict means no cookies.
-    Raises CookiesUnavailable for a Helium that can't be read."""
+    """yt-dlp options for the chosen browser: its own reader for the ones it knows, a cookie file
+    for the others. `folder` is where that file goes and must outlive the yt-dlp run; an empty
+    dict means no cookies. Raises CookiesUnavailable when cookies are needed but can't be read."""
     if not browser:
         return {}
     if browser == "helium":
         path = folder / "helium-cookies.txt"
         write_netscape(helium_cookies(), path)
         return {"cookiefile": str(path)}
+    if browser == "chromium":  # any Chromium-based browser installed: the one used most recently
+        for _, database, keychain_item in chromium_browsers():
+            try:
+                cookies = cookies_from_database(database, keychain_item)
+            except CookiesUnavailable:
+                continue  # key not allowed or database unreadable: try the next browser
+            if cookies:
+                path = folder / "chromium-cookies.txt"
+                write_netscape(cookies, path)
+                return {"cookiefile": str(path)}
+        raise CookiesUnavailable("No Chromium-based browser's sign-in could be read.")
     return {"cookiesfrombrowser": (browser,)}
+
+
+def chromium_browsers(root: pathlib.Path | None = None) -> list[tuple[str, pathlib.Path, str]]:
+    """Chromium-based browsers that have cookies on this Mac, the one used most recently first:
+    (name, cookies database, keychain item)."""
+    base = root or (pathlib.Path.home() / "Library" / "Application Support")
+    found = []
+    for name, folders, keychain_item in CHROMIUM_BROWSERS:
+        for folder in folders:
+            home = base / folder
+            databases = [p for p in (*home.glob("*/Cookies"), *home.glob("Cookies")) if p.is_file()]
+            if databases:
+                found.append((name, max(databases, key=lambda p: p.stat().st_mtime), keychain_item))
+                break
+    return sorted(found, key=lambda item: item[1].stat().st_mtime, reverse=True)
 
 
 def helium_cookies(directory: pathlib.Path | None = None) -> list[tuple]:
     """Helium's cookies as (host, name, value, path, expires_utc, secure, http_only)."""
     home = directory or HELIUM_DIR
-    databases = sorted(home.glob("*/Cookies"), key=lambda path: path.stat().st_mtime)
+    databases = [p for p in (*home.glob("*/Cookies"), *home.glob("Cookies")) if p.is_file()]
     if not databases:
         raise CookiesUnavailable(f"Helium's cookies weren't found in {home}")
-    password = _keychain_password(HELIUM_KEYCHAIN_ITEM)
-    with tempfile.TemporaryDirectory(prefix="synclassic-") as tmp:  # Helium may have the file open
+    return cookies_from_database(max(databases, key=lambda p: p.stat().st_mtime), HELIUM_KEYCHAIN_ITEM)
+
+
+def cookies_from_database(database: pathlib.Path, keychain_item: str) -> list[tuple]:
+    """A Chromium-family browser's cookies, deciphered with the key in its keychain item, as
+    (host, name, value, path, expires_utc, secure, http_only)."""
+    password = _keychain_password(keychain_item)
+    with tempfile.TemporaryDirectory(prefix="synclassic-") as tmp:  # the browser may have the file open
         copy = pathlib.Path(tmp) / "Cookies"
-        shutil.copy(databases[-1], copy)
+        shutil.copy(database, copy)
         try:
             connection = sqlite3.connect(copy)
             meta = int(connection.execute("SELECT value FROM meta WHERE key = 'version'").fetchone()[0])
@@ -54,7 +99,7 @@ def helium_cookies(directory: pathlib.Path | None = None) -> list[tuple]:
                 "FROM cookies").fetchall()
             connection.close()
         except sqlite3.Error as error:
-            raise CookiesUnavailable(f"Couldn't read Helium's cookies: {error}") from error
+            raise CookiesUnavailable(f"Couldn't read cookies from {database}: {error}") from error
     key = _derive_key(password)
     cookies = []
     for host, name, value, encrypted, path, expires, secure, http_only in rows:
