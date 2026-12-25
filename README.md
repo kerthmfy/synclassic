@@ -70,8 +70,14 @@ sure Synclassic can read your iPod safely.
 
 - Synclassic never removes anything from your iPod without showing you first, and it backs up
   the iPod's database before changing it.
-- Already have some songs? **File → Add Songs from Your Mac**. They stay where they are, and
-  nothing gets downloaded twice.
+- Already have some songs? **File → Add Songs from Your Mac** (or **Add Your Music…** in Find
+  Music). They stay where they are, and nothing gets downloaded twice.
+- Not in any playlist? **Find Music** searches Apple's catalogue and MusicBrainz, with a **YouTube**
+  tab for songs even the stores don't have — unreleased ones and videos included.
+- Private YouTube playlists and Liked Music work when the browser you're signed in to YouTube
+  with is chosen under **Settings → YouTube sign-in from**.
+- Everything needs filling in? **Tidy My iPod** (iPod or File menu) checks the iPod and adds missing
+  lyrics, genres, years and album art in one go. Failed downloads also retry by themselves.
 - A song missing or the wrong version? It shows up under **Needs Attention**. Double-click it
   and pick the right one.
 - Drag songs up and down to change the order. Your order stays.
